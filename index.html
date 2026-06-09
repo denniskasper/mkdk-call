@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <meta
+      name="description"
+      content="Private, end-to-end-encrypted 1:1 voice and video calls. Peer-to-peer. No account, no media server."
+    />
+    <title>mkdk·call — a private line, just for two</title>
+  </head>
+  <body>
+    <div class="grain" aria-hidden="true"></div>
+    <div class="glow" aria-hidden="true"></div>
+
+    <main id="app">
+      <!-- ───────────────────────── Landing ───────────────────────── -->
+      <section id="landing" class="screen landing">
+        <header class="topbar">
+          <div class="wordmark">
+            <span class="wordmark-dot"></span>
+            mkdk<span class="wordmark-sep">·</span>call
+          </div>
+          <div class="topbar-meta">SECURE LINE / MVP</div>
+        </header>
+
+        <div class="landing-grid">
+          <div class="hero">
+            <p class="eyebrow">
+              <span class="eyebrow-pip"></span>
+              Encrypted 1:1 · Peer&#8209;to&#8209;peer
+            </p>
+            <h1 class="hero-title">
+              A private line,<br />
+              just for <em>two</em>.
+            </h1>
+            <p class="hero-lede">
+              End-to-end-encrypted voice &amp; video that flows straight between you and one other
+              person. No account, no install, and <strong>nothing in the middle</strong> — not even us.
+            </p>
+            <div class="hero-actions">
+              <button id="createCall" class="btn btn-primary" type="button">
+                <span>Create a call</span>
+                <svg viewBox="0 0 24 24" class="btn-arrow" aria-hidden="true">
+                  <path d="M5 12h14M13 6l6 6-6 6" />
+                </svg>
+              </button>
+              <p class="hero-fine">The link is the only key. Share it with one person.</p>
+            </div>
+          </div>
+
+          <aside class="manifest" aria-label="Privacy guarantees">
+            <div class="manifest-head">
+              <span class="manifest-title">CALL MANIFEST</span>
+              <span class="manifest-live"><span class="manifest-live-dot"></span>SEALED</span>
+            </div>
+            <dl class="manifest-list">
+              <div class="manifest-row">
+                <dt>Channel</dt>
+                <dd>1:1 private</dd>
+              </div>
+              <div class="manifest-row">
+                <dt>Encryption</dt>
+                <dd>DTLS-SRTP <span class="tag">E2E</span></dd>
+              </div>
+              <div class="manifest-row">
+                <dt>Topology</dt>
+                <dd>Peer-to-peer</dd>
+              </div>
+              <div class="manifest-row">
+                <dt>Media server</dt>
+                <dd>None</dd>
+              </div>
+              <div class="manifest-row">
+                <dt>Account</dt>
+                <dd>None</dd>
+              </div>
+            </dl>
+            <span class="bracket bracket-tl" aria-hidden="true"></span>
+            <span class="bracket bracket-br" aria-hidden="true"></span>
+          </aside>
+        </div>
+
+        <footer class="ticker" aria-hidden="true">
+          <span>End-to-end encrypted</span>
+          <span class="ticker-sep">/</span>
+          <span>DTLS-SRTP</span>
+          <span class="ticker-sep">/</span>
+          <span>No media server</span>
+          <span class="ticker-sep">/</span>
+          <span>Direct peer-to-peer</span>
+          <span class="ticker-sep">/</span>
+          <span>The link is the key</span>
+        </footer>
+      </section>
+
+      <!-- ───────────────────────── In-call ───────────────────────── -->
+      <section id="call" class="screen call is-hidden">
+        <div class="stage">
+          <video id="remoteVideo" class="remote" autoplay playsinline></video>
+          <div class="remote-placeholder" id="remotePlaceholder">
+            <div class="remote-placeholder-ring"></div>
+          </div>
+
+          <div class="self">
+            <video id="localVideo" class="local" autoplay playsinline muted></video>
+            <span class="self-tag">YOU</span>
+          </div>
+
+          <!-- Status instrument readout -->
+          <div id="status" class="status" data-state="new">
+            <span class="status-dot"></span>
+            <span class="status-text">Starting</span>
+            <span class="status-div">·</span>
+            <span class="status-enc">E2E</span>
+          </div>
+
+          <!-- Waiting-for-peer overlay -->
+          <div id="waiting" class="overlay is-hidden">
+            <div class="overlay-card">
+              <span class="overlay-eyebrow"><span class="pulse-dot"></span>Holding the line</span>
+              <h2>Waiting for the other person</h2>
+              <p>Send this link to the one person you want on the call.</p>
+              <div class="link-row">
+                <input id="callLink" class="link-input" readonly aria-label="Call link" />
+                <button id="copyLink" class="btn btn-ghost" type="button">Copy</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="controls">
+          <button id="toggleMic" class="ctrl" type="button" aria-pressed="false" title="Mute microphone">
+            <svg class="icon icon-on" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="9" y="2.5" width="6" height="11.5" rx="3" />
+              <path d="M5 11a7 7 0 0 0 14 0" />
+              <line x1="12" y1="18" x2="12" y2="21.5" />
+            </svg>
+            <svg class="icon icon-off" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 9v-4a3 3 0 0 1 6 0v4" />
+              <path d="M15 12.5a3 3 0 0 1-4.5 1.5" />
+              <path d="M5 11a7 7 0 0 0 10.5 6" />
+              <line x1="12" y1="18" x2="12" y2="21.5" />
+              <line x1="3.5" y1="3" x2="20.5" y2="21" class="slash" />
+            </svg>
+            <span class="ctrl-label">Mute</span>
+          </button>
+
+          <button id="toggleCam" class="ctrl" type="button" aria-pressed="false" title="Turn camera off">
+            <svg class="icon icon-on" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="2.5" y="6" width="13.5" height="12" rx="2.5" />
+              <path d="M16 10.5l5-3v9l-5-3" />
+            </svg>
+            <svg class="icon icon-off" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M16 10.5l5-3v9l-5-3" />
+              <path d="M2.5 8.5v7a2.5 2.5 0 0 0 2.5 2.5h9" />
+              <line x1="3.5" y1="3" x2="20.5" y2="21" class="slash" />
+            </svg>
+            <span class="ctrl-label">Camera</span>
+          </button>
+
+          <button id="shareScreen" class="ctrl" type="button" aria-pressed="false" title="Share your screen">
+            <svg class="icon icon-on" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="2.5" y="4" width="19" height="13" rx="2.5" />
+              <path d="M12 8v5M9.5 10.5 12 8l2.5 2.5" />
+            </svg>
+            <span class="ctrl-label">Share</span>
+          </button>
+
+          <span class="ctrl-gap" aria-hidden="true"></span>
+
+          <button id="hangup" class="ctrl ctrl-danger" type="button" title="Hang up">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                d="M3.5 14.5c5-5 11.5-5 16.5 0l-2.2 2.2a1.5 1.5 0 0 1-2 .15l-1.8-1.4a1.5 1.5 0 0 0-1-.32h-2.6a1.5 1.5 0 0 0-1 .32l-1.8 1.4a1.5 1.5 0 0 1-2-.15Z"
+              />
+            </svg>
+            <span class="ctrl-label">End</span>
+          </button>
+        </div>
+      </section>
+
+      <div id="toast" class="toast is-hidden" role="status" aria-live="polite"></div>
+    </main>
+
+    <script type="module" src="/src/client/main.ts"></script>
+  </body>
+</html>
