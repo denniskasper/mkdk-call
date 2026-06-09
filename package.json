@@ -21,13 +21,11 @@
     "test:signaling": "node tests/signaling.mjs",
     "test:e2e": "node tests/call.mjs",
     "test:controls": "node tests/controls.mjs",
+    "test:prejoin": "node tests/prejoin.mjs",
     "test:relay": "bash scripts/relay-check.sh",
-    "test": "pnpm typecheck && pnpm test:signaling && pnpm test:e2e && pnpm test:controls"
+    "test": "pnpm typecheck && pnpm test:signaling && pnpm test:e2e && pnpm test:controls && pnpm test:prejoin"
   },
   "dependencies": {
-    "@fontsource-variable/bricolage-grotesque": "^5.2.10",
-    "@fontsource-variable/hanken-grotesk": "^5.2.8",
-    "@fontsource/martian-mono": "^5.2.7",
     "ws": "^8.18.0"
   },
   "devDependencies": {

@@ -1,8 +1,3 @@
-import '@fontsource-variable/bricolage-grotesque';
-import '@fontsource-variable/hanken-grotesk';
-import '@fontsource/martian-mono/400.css';
-import '@fontsource/martian-mono/500.css';
-import '@fontsource/martian-mono/700.css';
 import './style.css';
 
 import { Signaling } from './signaling';
@@ -17,10 +12,18 @@ function el<T extends HTMLElement>(id: string): T {
 }
 
 const ui = {
+  app: el('app'),
+  themeToggle: el<HTMLButtonElement>('themeToggle'),
   landing: el('landing'),
-  call: el('call'),
   createCall: el<HTMLButtonElement>('createCall'),
-  stage: document.querySelector('.stage') as HTMLElement,
+  prejoin: el('prejoin'),
+  previewVideo: el<HTMLVideoElement>('previewVideo'),
+  previewOff: el('previewOff'),
+  preMic: el<HTMLButtonElement>('preMic'),
+  preCam: el<HTMLButtonElement>('preCam'),
+  joinCall: el<HTMLButtonElement>('joinCall'),
+  call: el('call'),
+  stage: el('stage'),
   remoteVideo: el<HTMLVideoElement>('remoteVideo'),
   localVideo: el<HTMLVideoElement>('localVideo'),
   status: el('status'),
@@ -42,13 +45,36 @@ let localStream: MediaStream | null = null;
 let localMediaPromise: Promise<MediaStream> | null = null;
 let peerConfig: { polite: boolean; iceServers: IceServerConfig[] } | null = null;
 let signalChain: Promise<void> = Promise.resolve();
+let pendingCallId: string | null = null;
+let screenStream: MediaStream | null = null;
+let cameraTrack: MediaStreamTrack | null = null;
+let idleTimer: number | undefined;
 
 // Debug flag (?relay): force ICE through TURN to validate the relay path.
 const FORCE_RELAY = new URLSearchParams(location.search).has('relay');
 
-// ── UI helpers ────────────────────────────────────────────────────────────────
+// ── Theme ─────────────────────────────────────────────────────────────────────
+ui.themeToggle.addEventListener('click', () => {
+  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = next;
+  try {
+    localStorage.setItem('mkdk-theme', next);
+  } catch {
+    /* private mode — fall back to system */
+  }
+});
+
+// ── Screens ───────────────────────────────────────────────────────────────────
+function showScreen(name: 'landing' | 'prejoin' | 'call'): void {
+  ui.landing.classList.toggle('is-hidden', name !== 'landing');
+  ui.prejoin.classList.toggle('is-hidden', name !== 'prejoin');
+  ui.call.classList.toggle('is-hidden', name !== 'call');
+  ui.app.dataset.screen = name;
+}
+
+// ── Status / toast ──────────────────────────────────────────────────────────────
 const STATUS_TEXT: Record<string, string> = {
-  new: 'Starting',
+  new: 'Connecting',
   connecting: 'Connecting',
   connected: 'Connected',
   disconnected: 'Reconnecting',
@@ -69,45 +95,64 @@ function toast(message: string): void {
   toastTimer = window.setTimeout(() => ui.toast.classList.add('is-hidden'), 4000);
 }
 
-function showCallScreen(): void {
-  ui.landing.classList.add('is-hidden');
-  ui.call.classList.remove('is-hidden');
+// ── Mic / camera (shared by Pre-join and in-call) ─────────────────────────────
+function syncMicButtons(muted: boolean): void {
+  ui.toggleMic.setAttribute('aria-pressed', String(muted));
+  ui.preMic.setAttribute('aria-pressed', String(muted));
+}
+function syncCamButtons(off: boolean): void {
+  ui.toggleCam.setAttribute('aria-pressed', String(off));
+  ui.preCam.setAttribute('aria-pressed', String(off));
+  ui.previewOff.classList.toggle('is-hidden', !off);
+}
+function toggleMic(): void {
+  const track = localStream?.getAudioTracks()[0];
+  if (!track) return;
+  track.enabled = !track.enabled;
+  syncMicButtons(!track.enabled);
+}
+function toggleCam(): void {
+  const track = localStream?.getVideoTracks()[0];
+  if (!track) return;
+  track.enabled = !track.enabled;
+  syncCamButtons(!track.enabled);
 }
 
-function showWaiting(): void {
-  ui.callLink.value = location.href;
-  ui.waiting.classList.remove('is-hidden');
-}
-
-function hideWaiting(): void {
-  ui.waiting.classList.add('is-hidden');
-}
-
-function generateCallId(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-  return `k-${hex}`; // ~128-bit, URL-safe, matches CALL_ID_RE
-}
-
-function callIdFromUrl(): string | null {
-  const raw = location.hash.replace(/^#/, '');
-  return CALL_ID_RE.test(raw) ? raw : null;
-}
-
-// ── Media / peer lifecycle ────────────────────────────────────────────────────
+// ── Media ───────────────────────────────────────────────────────────────────────
 function ensureLocalMedia(): Promise<MediaStream> {
   if (localStream) return Promise.resolve(localStream);
   if (!localMediaPromise) {
     localMediaPromise = getLocalMedia().then((stream) => {
       localStream = stream;
-      ui.localVideo.srcObject = stream;
-      void ui.localVideo.play().catch(() => {});
       return stream;
     });
   }
   return localMediaPromise;
 }
 
+// ── Idle auto-hide of in-call chrome ──────────────────────────────────────────
+function poke(): void {
+  ui.stage.classList.remove('idle');
+  window.clearTimeout(idleTimer);
+  idleTimer = window.setTimeout(() => ui.stage.classList.add('idle'), 3500);
+}
+
+// ── Pre-join ─────────────────────────────────────────────────────────────────
+async function goPreJoin(callId: string): Promise<void> {
+  pendingCallId = callId;
+  showScreen('prejoin');
+  try {
+    const stream = await ensureLocalMedia();
+    ui.previewVideo.srcObject = stream;
+    void ui.previewVideo.play().catch(() => {});
+    syncMicButtons(!(stream.getAudioTracks()[0]?.enabled ?? true));
+    syncCamButtons(!(stream.getVideoTracks()[0]?.enabled ?? true));
+  } catch {
+    toast('Camera/microphone unavailable — check permissions.');
+  }
+}
+
+// ── Call lifecycle ────────────────────────────────────────────────────────────
 function startPeerConnection(): void {
   if (call || !signaling || !peerConfig) return;
   call = new Call({
@@ -122,35 +167,29 @@ function startPeerConnection(): void {
     },
     onConnectionState: (state) => setStatus(state),
   });
-  // Debug-only: expose the pc for the force-relay test's getStats() check.
   if (FORCE_RELAY) {
     (window as Window & { __pc?: RTCPeerConnection }).__pc = call.pc;
   }
   setStatus('connecting');
-  // Add local tracks once media is ready; the offer follows automatically.
   void ensureLocalMedia().then((stream) => call?.addStream(stream));
 }
 
-function teardownCall(): void {
-  call?.close();
-  call = null;
-  ui.remoteVideo.srcObject = null;
-  ui.stage.classList.remove('has-remote');
-}
-
-/** Serialize description/candidate handling so negotiations never overlap. */
 function queueSignal(msg: ServerMessage): void {
-  signalChain = signalChain.then(() => call?.handleSignal(msg)).catch((err: unknown) => {
-    console.error('[main] signal handling failed', err);
-  });
+  signalChain = signalChain
+    .then(() => call?.handleSignal(msg))
+    .catch((err: unknown) => console.error('[main] signal handling failed', err));
 }
 
 async function enterCall(callId: string): Promise<void> {
-  showCallScreen();
+  showScreen('call');
+  ui.stage.classList.remove('has-remote');
+  ui.localVideo.srcObject = localStream;
+  void ui.localVideo.play().catch(() => {});
   setStatus('new');
+  poke();
 
   signaling = new Signaling();
-  signaling.onMessage((msg) => handleServerMessage(msg));
+  signaling.onMessage(handleServerMessage);
   signaling.onClose(() => {
     if (call) setStatus('disconnected');
   });
@@ -162,10 +201,6 @@ async function enterCall(callId: string): Promise<void> {
     setStatus('failed');
     return;
   }
-
-  // Acquire media up front so the self-view shows while waiting.
-  ensureLocalMedia().catch(() => toast('Camera/microphone unavailable — check permissions.'));
-
   signaling.send({ type: 'join', callId });
 }
 
@@ -173,16 +208,20 @@ function handleServerMessage(msg: ServerMessage): void {
   switch (msg.type) {
     case 'joined':
       peerConfig = { polite: msg.polite, iceServers: msg.iceServers };
-      showWaiting();
+      ui.callLink.value = location.href;
+      ui.waiting.classList.remove('is-hidden');
       break;
     case 'peer-joined':
-      hideWaiting();
+      ui.waiting.classList.add('is-hidden');
       startPeerConnection();
       break;
     case 'peer-left':
-      teardownCall();
+      call?.close();
+      call = null;
+      ui.remoteVideo.srcObject = null;
+      ui.stage.classList.remove('has-remote');
       setStatus('new');
-      showWaiting();
+      ui.waiting.classList.remove('is-hidden');
       toast('The other person left the call.');
       break;
     case 'full':
@@ -195,91 +234,17 @@ function handleServerMessage(msg: ServerMessage): void {
       break;
     case 'error':
       toast(`Could not join the call (${msg.reason}).`);
+      resetToLanding();
       break;
   }
 }
 
-// ── Wire up ───────────────────────────────────────────────────────────────────
-ui.createCall.addEventListener('click', () => {
-  const callId = generateCallId();
-  history.replaceState(null, '', `#${callId}`);
-  void enterCall(callId);
-});
-
-ui.copyLink.addEventListener('click', () => {
-  navigator.clipboard
-    .writeText(ui.callLink.value)
-    .then(() => toast('Link copied.'))
-    .catch(() => {
-      ui.callLink.select();
-      toast('Press Ctrl/⌘ + C to copy the link.');
-    });
-});
-
-// ── In-call controls (Phase 3) ───────────────────────────────────────────────
-let screenStream: MediaStream | null = null;
-let cameraTrack: MediaStreamTrack | null = null;
-
-// Mute toggles the audio track; aria-pressed=true means muted.
-ui.toggleMic.addEventListener('click', () => {
-  const track = localStream?.getAudioTracks()[0];
-  if (!track) return;
-  track.enabled = !track.enabled;
-  ui.toggleMic.setAttribute('aria-pressed', String(!track.enabled));
-});
-
-// Camera toggle disables the video track; aria-pressed=true means camera off.
-ui.toggleCam.addEventListener('click', () => {
-  const track = localStream?.getVideoTracks()[0];
-  if (!track) return;
-  track.enabled = !track.enabled;
-  ui.toggleCam.setAttribute('aria-pressed', String(!track.enabled));
-});
-
-// Screen share is desktop-only — hide the control where unsupported (iOS Safari).
-if (!supportsScreenShare()) {
-  ui.shareScreen.classList.add('is-hidden');
-}
-
-ui.shareScreen.addEventListener('click', () => {
-  void (screenStream ? stopScreenShare() : startScreenShare());
-});
-
-async function startScreenShare(): Promise<void> {
-  let stream: MediaStream;
-  try {
-    stream = await getScreenShare();
-  } catch {
-    return; // user dismissed the picker
-  }
-  screenStream = stream;
-  const screenTrack = stream.getVideoTracks()[0];
-  cameraTrack = localStream?.getVideoTracks()[0] ?? null;
-  // replaceTrack swaps the outgoing video without tearing down the connection.
-  await call?.replaceVideoTrack(screenTrack);
-  ui.localVideo.srcObject = stream;
-  ui.shareScreen.setAttribute('aria-pressed', 'true');
-  // Stopping via the browser's own "Stop sharing" UI reverts to camera.
-  screenTrack.addEventListener('ended', () => void stopScreenShare(), { once: true });
-}
-
-async function stopScreenShare(): Promise<void> {
-  if (!screenStream) return;
-  for (const track of screenStream.getTracks()) track.stop();
-  screenStream = null;
-  await call?.replaceVideoTrack(cameraTrack);
-  ui.localVideo.srcObject = localStream;
-  ui.shareScreen.setAttribute('aria-pressed', 'false');
-}
-
-ui.hangup.addEventListener('click', () => hangUp());
-
+// ── Teardown ─────────────────────────────────────────────────────────────────
 function hangUp(): void {
   signaling?.send({ type: 'bye' });
   resetToLanding();
 }
 
-/** Tear everything down and return to the landing screen. */
 function resetToLanding(): void {
   if (screenStream) {
     for (const track of screenStream.getTracks()) track.stop();
@@ -293,31 +258,109 @@ function resetToLanding(): void {
   localStream = null;
   localMediaPromise = null;
   peerConfig = null;
+  pendingCallId = null;
   signalChain = Promise.resolve();
+  window.clearTimeout(idleTimer);
 
   ui.remoteVideo.srcObject = null;
   ui.localVideo.srcObject = null;
-  ui.stage.classList.remove('has-remote');
+  ui.previewVideo.srcObject = null;
+  ui.stage.classList.remove('has-remote', 'idle');
   ui.waiting.classList.add('is-hidden');
-  for (const btn of [ui.toggleMic, ui.toggleCam, ui.shareScreen]) {
-    btn.setAttribute('aria-pressed', 'false');
-  }
-  ui.call.classList.add('is-hidden');
-  ui.landing.classList.remove('is-hidden');
+  syncMicButtons(false);
+  syncCamButtons(false);
+  ui.shareScreen.setAttribute('aria-pressed', 'false');
   history.replaceState(null, '', location.pathname);
+  showScreen('landing');
   setStatus('new');
 }
 
-// Autoplay recovery: some mobile browsers block playback until a user gesture.
-// Creating/joining is one such gesture, but re-resume on any tap as a fallback.
+// ── Screen share ──────────────────────────────────────────────────────────────
+async function startScreenShare(): Promise<void> {
+  let stream: MediaStream;
+  try {
+    stream = await getScreenShare();
+  } catch {
+    return; // user dismissed the picker
+  }
+  screenStream = stream;
+  const screenTrack = stream.getVideoTracks()[0];
+  cameraTrack = localStream?.getVideoTracks()[0] ?? null;
+  await call?.replaceVideoTrack(screenTrack);
+  ui.shareScreen.setAttribute('aria-pressed', 'true');
+  screenTrack.addEventListener('ended', () => void stopScreenShare(), { once: true });
+}
+
+async function stopScreenShare(): Promise<void> {
+  if (!screenStream) return;
+  for (const track of screenStream.getTracks()) track.stop();
+  screenStream = null;
+  await call?.replaceVideoTrack(cameraTrack);
+  ui.shareScreen.setAttribute('aria-pressed', 'false');
+}
+
+// ── Wire up ───────────────────────────────────────────────────────────────────
+ui.createCall.addEventListener('click', () => {
+  const callId = generateCallId();
+  history.replaceState(null, '', `#${callId}`);
+  void goPreJoin(callId);
+});
+
+ui.joinCall.addEventListener('click', () => {
+  if (pendingCallId) void enterCall(pendingCallId);
+});
+
+ui.toggleMic.addEventListener('click', toggleMic);
+ui.preMic.addEventListener('click', toggleMic);
+ui.toggleCam.addEventListener('click', toggleCam);
+ui.preCam.addEventListener('click', toggleCam);
+
+if (!supportsScreenShare()) {
+  ui.shareScreen.classList.add('is-hidden');
+}
+ui.shareScreen.addEventListener('click', () => {
+  void (screenStream ? stopScreenShare() : startScreenShare());
+});
+
+ui.hangup.addEventListener('click', hangUp);
+
+ui.copyLink.addEventListener('click', () => {
+  navigator.clipboard
+    .writeText(ui.callLink.value)
+    .then(() => toast('Link copied.'))
+    .catch(() => {
+      ui.callLink.select();
+      toast('Press Ctrl/⌘ + C to copy the link.');
+    });
+});
+
+// Reveal chrome on interaction; recover autoplay after a gesture.
+for (const ev of ['pointermove', 'pointerdown'] as const) {
+  ui.stage.addEventListener(ev, poke);
+}
+ui.stage.addEventListener('focusin', poke);
 document.addEventListener('pointerdown', () => {
-  for (const video of [ui.remoteVideo, ui.localVideo]) {
+  for (const video of [ui.remoteVideo, ui.localVideo, ui.previewVideo]) {
     if (video.srcObject && video.paused) void video.play().catch(() => {});
   }
 });
 
-// Routing: a link carrying a Call ID joins immediately; otherwise show landing.
+// ── Helpers ─────────────────────────────────────────────────────────────────────
+function generateCallId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `k-${hex}`; // ~128-bit, URL-safe, matches CALL_ID_RE
+}
+
+function callIdFromUrl(): string | null {
+  const raw = location.hash.replace(/^#/, '');
+  return CALL_ID_RE.test(raw) ? raw : null;
+}
+
+// ── Routing ─────────────────────────────────────────────────────────────────────
 const initialCallId = callIdFromUrl();
 if (initialCallId) {
-  void enterCall(initialCallId);
+  void goPreJoin(initialCallId);
+} else {
+  showScreen('landing');
 }
