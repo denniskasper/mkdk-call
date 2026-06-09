@@ -23,6 +23,7 @@ const ui = {
   preCam: el<HTMLButtonElement>('preCam'),
   passRow: el('passRow'),
   passInput: el<HTMLInputElement>('passInput'),
+  passToggle: el<HTMLButtonElement>('passToggle'),
   joinCall: el<HTMLButtonElement>('joinCall'),
   call: el('call'),
   stage: el('stage'),
@@ -309,6 +310,8 @@ function resetToLanding(): void {
   linkPassphrase = null;
   attemptedPassphrase = undefined;
   ui.passRow.classList.add('is-hidden');
+  ui.passInput.type = 'password';
+  ui.passToggle.setAttribute('aria-pressed', 'false');
   signalChain = Promise.resolve();
   window.clearTimeout(idleTimer);
 
@@ -358,6 +361,14 @@ ui.createCall.addEventListener('click', () => {
 
 ui.joinCall.addEventListener('click', () => {
   if (pendingCallId) void enterCall(pendingCallId);
+});
+
+ui.passToggle.addEventListener('click', () => {
+  const show = ui.passInput.type === 'password';
+  ui.passInput.type = show ? 'text' : 'password';
+  ui.passToggle.setAttribute('aria-pressed', String(show));
+  ui.passToggle.setAttribute('aria-label', show ? 'Hide passphrase' : 'Show passphrase');
+  ui.passInput.focus();
 });
 
 ui.toggleMic.addEventListener('click', toggleMic);

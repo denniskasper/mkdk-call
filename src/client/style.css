@@ -309,7 +309,39 @@ h2 {
   width: 100%;
 }
 .pass-row {
+  position: relative;
   margin-bottom: 14px;
+}
+.pass-row .text-input {
+  padding-right: 48px;
+}
+.pass-toggle {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: none;
+  background: none;
+  border-radius: 50%;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.pass-toggle:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.pass-toggle .icon-hide {
+  display: none;
+}
+.pass-toggle[aria-pressed='true'] .icon-show {
+  display: none;
+}
+.pass-toggle[aria-pressed='true'] .icon-hide {
+  display: block;
 }
 .text-input {
   width: 100%;

@@ -123,6 +123,17 @@
                 autocomplete="off"
                 aria-label="Passphrase for this server"
               />
+              <button id="passToggle" class="pass-toggle" type="button" aria-pressed="false" aria-label="Show passphrase">
+                <svg class="icon icon-show" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12Z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+                <svg class="icon icon-hide" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12Z" />
+                  <circle cx="12" cy="12" r="3" />
+                  <path d="M4 3l16 17" class="slash" />
+                </svg>
+              </button>
             </div>
             <button id="joinCall" class="btn btn-primary btn-lg" type="button">Join</button>
             <p class="enc-cue">
