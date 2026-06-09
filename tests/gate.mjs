@@ -146,6 +146,36 @@ try {
   ]);
   check(bootCode === 1, 'production refuses to start without required env (exit 1)');
   check(/missing required env/.test(bootErr), 'boot failure names the missing variables');
+
+  // 6. Deliberate open access: ALLOW_OPEN_ACCESS=1 boots production without a passphrase.
+  const openEnv = {
+    ...process.env,
+    NODE_ENV: 'production',
+    SIGNALING_PORT: '8126',
+    TURN_SECRET: 'x',
+    TURN_URLS: 'turn:example.invalid:3478',
+    ALLOW_OPEN_ACCESS: '1',
+  };
+  delete openEnv.APP_PASSPHRASE;
+  const open = spawn('./node_modules/.bin/tsx', ['src/server/index.ts'], {
+    env: openEnv,
+    stdio: ['ignore', 'ignore', 'inherit'],
+  });
+  let openOk = false;
+  for (let i = 0; i < 50; i++) {
+    try {
+      const res = await fetch('http://127.0.0.1:8126/healthz');
+      if (res.ok) {
+        openOk = true;
+        break;
+      }
+    } catch {
+      /* not up yet */
+    }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  check(openOk, 'ALLOW_OPEN_ACCESS=1 deliberately boots production without a passphrase');
+  open.kill('SIGTERM');
 } catch (e) {
   console.error('  ✗ FAIL —', e.message);
   failures++;

@@ -12,13 +12,17 @@ const PORT = Number(process.env.SIGNALING_PORT ?? process.env.PORT ?? 8080);
 
 // Fail fast in production: a green deploy must mean a fully configured app.
 // Missing TURN env silently breaks the relay path; a missing passphrase
-// silently leaves the deployment open (ADR-0005 amendment). Dev and tests run
-// without NODE_ENV=production and are unaffected.
+// silently leaves the deployment open (ADR-0005 amendment). An ungated deploy
+// must be a deliberate choice: set ALLOW_OPEN_ACCESS=1 to boot without a
+// passphrase. Dev and tests run without NODE_ENV=production, unaffected.
 if (process.env.NODE_ENV === 'production') {
-  const missing = ['TURN_SECRET', 'TURN_URLS', 'APP_PASSPHRASE'].filter((k) => !process.env[k]);
+  const required = ['TURN_SECRET', 'TURN_URLS'];
+  if (process.env.ALLOW_OPEN_ACCESS !== '1') required.push('APP_PASSPHRASE');
+  const missing = required.filter((k) => !process.env[k]);
   if (missing.length > 0) {
     console.error(
-      `[mkdk-call] refusing to start: missing required env in production: ${missing.join(', ')}`,
+      `[mkdk-call] refusing to start: missing required env in production: ${missing.join(', ')}` +
+        ' (set ALLOW_OPEN_ACCESS=1 to deliberately run without a passphrase)',
     );
     process.exit(1);
   }

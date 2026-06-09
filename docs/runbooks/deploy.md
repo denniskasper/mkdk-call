@@ -104,7 +104,9 @@ New **Application** → **GitHub** → repo `denniskasper/mkdk-call`, branch `ma
 
   > The server **refuses to start** in production if `TURN_SECRET`, `TURN_URLS`,
   > or `APP_PASSPHRASE` is missing — the deploy goes red instead of silently
-  > shipping an unrelayed/ungated app (ADR-0005 amendment).
+  > shipping an unrelayed/ungated app (ADR-0005 amendment). To run **without**
+  > the passphrase gate on purpose, set `ALLOW_OPEN_ACCESS=1` instead of
+  > `APP_PASSPHRASE`.
 
 Deploy. WebSockets (`/ws`) pass through Traefik with no extra config. With
 **Trigger Type = On Push**, future pushes to `main` auto-redeploy.

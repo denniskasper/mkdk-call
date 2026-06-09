@@ -19,6 +19,11 @@ rate per connection, frame size, Passphrase attempts per connection).
   > `TURN_URLS` is missing — a green deploy must mean a fully configured app
   > (the first real deploy went green while silently ungated). "Unset = open"
   > remains a dev/test affordance only.
+  >
+  > **Amendment 2 (2026-06-10):** an ungated production deploy is allowed as a
+  > *deliberate* choice: `ALLOW_OPEN_ACCESS=1` boots without a passphrase. TURN
+  > env stays strictly required. This keeps the guard's purpose — no
+  > *accidental* open deploys — while not forcing the gate on operators.
 - Comparison is constant-time over hashes; failures do not close the socket
   (retry-friendly) but are capped per connection.
 - The client remembers the Passphrase in `localStorage` after one success, and
