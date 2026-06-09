@@ -23,8 +23,9 @@
     "test:e2e": "node tests/call.mjs",
     "test:controls": "node tests/controls.mjs",
     "test:prejoin": "node tests/prejoin.mjs",
+    "test:features": "node tests/features.mjs",
     "test:relay": "bash scripts/relay-check.sh",
-    "test": "pnpm typecheck && pnpm test:signaling && pnpm test:gate && pnpm test:e2e && pnpm test:controls && pnpm test:prejoin"
+    "test": "pnpm typecheck && pnpm test:signaling && pnpm test:gate && pnpm test:e2e && pnpm test:controls && pnpm test:prejoin && pnpm test:features"
   },
   "dependencies": {
     "ws": "^8.18.0"

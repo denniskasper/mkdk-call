@@ -9,9 +9,9 @@ Items move out of here into plans/ADRs when picked up.
 | 1 | Passphrase gate (access control) | S | yes | **shipped** — ADR-0005, `4b97f81` |
 | 2 | Signaling rate limits | S | yes | **shipped** — ADR-0005, `4b97f81` |
 | 3 | Safety-number verification (threat model B) | M | no | open |
-| 4 | Device pickers: mic + camera + speaker | M | no | open — spec'd |
-| 5 | Stats panel on the status pill | M | no | open — spec'd |
-| 6 | Video quality presets (Auto / Saver / HD) | S–M | no | open — spec'd |
+| 4 | Device pickers: mic + camera + speaker | M | no | **shipped** |
+| 5 | Stats panel on the status pill | M | no | **shipped** |
+| 6 | Video quality presets (Auto / Saver / HD) | S–M | no | **shipped** |
 | 7 | Open-tab ring on peer-joined | S | no | open |
 | 8 | PWA / installable | S+ | no | open |
 | 9 | Web Push "ringing" (cold notify) | L | yes | open — needs ADR (breaks statelessness) |
