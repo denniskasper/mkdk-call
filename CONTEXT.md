@@ -46,6 +46,13 @@ The unguessable identifier embedded in a Call Link. **Browser-generated**
 pairs the two Peers presenting the same Call ID. Acts as a shared secret.
 _Avoid_: Room ID, session token.
 
+**Passphrase**:
+An optional shared secret that gates use of a *deployment* (joining any Call
+through that Signaling Server). Checked by the Signaling Server before a Peer may
+join; carried inside minted Call Links so an invited Peer just opens the link.
+Distinct from the **Call ID**, which gates a single Call.
+_Avoid_: Password (per-account connotation), PIN.
+
 **Pre-join**:
 A Peer's local readiness state _before_ entering a Call — live self-preview with
 mic/camera toggles. The Peer is **not yet in the room and occupies no slot**;
