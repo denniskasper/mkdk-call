@@ -152,6 +152,33 @@ try {
   );
   check(true, 'camera dropdown lists the new device after recovery');
   await ctx3.close();
+
+  // ── Scenario 4: camera BLOCKED in the browser, mic allowed → audio-only join ──
+  // (A camera-only block denies the combined request; the audio tier must still run.)
+  const ctx4 = await browser.newContext({ permissions: ['camera', 'microphone'] });
+  await ctx4.addInitScript(`
+    const orig = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = (c) =>
+      c && c.video
+        ? Promise.reject(new DOMException('camera blocked', 'NotAllowedError'))
+        : orig(c);
+  `);
+  const page4 = await ctx4.newPage();
+  await page4.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+  await page4.click('#createCall');
+  await page4.waitForSelector('#prejoin:not(.is-hidden)', { timeout: 10000 });
+  await page4.waitForFunction(
+    () => /no camera/i.test(document.getElementById('previewOffText')?.textContent ?? ''),
+    null,
+    { timeout: 10000 },
+  );
+  check(true, 'a camera-only browser block degrades to audio-only (no hard error wall)');
+  check(!(await page4.isDisabled('#joinCall')), 'the call can be entered without the camera');
+  check(
+    await page4.evaluate(() => document.getElementById('mediaError').classList.contains('is-hidden')),
+    'the blocking error card is not shown when the mic still works',
+  );
+  await ctx4.close();
 } catch (e) {
   console.log('  ✗ FAIL —', e.message);
   failures++;

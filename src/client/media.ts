@@ -77,10 +77,10 @@ export async function acquireLocalMedia(prefs: DevicePrefs = {}): Promise<Acquir
       const stream = await navigator.mediaDevices.getUserMedia(attempt.c);
       return { stream, audio: attempt.audio, video: attempt.video };
     } catch (err) {
-      const reason = classifyMediaError(err);
-      firstFailure ??= reason;
-      // A denial applies to every further prompt — stop immediately.
-      if (reason === 'denied') throw new MediaAccessError('denied');
+      // Keep trying the narrower tiers even after a denial: blocking ONLY the
+      // camera in the browser denies the combined request, but the audio-only
+      // attempt still succeeds — the call must remain joinable without video.
+      firstFailure ??= classifyMediaError(err);
     }
   }
   throw new MediaAccessError(firstFailure ?? 'unknown');

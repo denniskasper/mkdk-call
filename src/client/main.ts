@@ -408,7 +408,8 @@ async function initPreJoinMedia(): Promise<void> {
       syncCamButtons(!(stream.getVideoTracks()[0]?.enabled ?? true));
     } else {
       // Audio-only fallback: joinable, but make the camera situation explicit.
-      ui.previewOffText.textContent = 'No camera — you can join with your microphone.';
+      ui.previewOffText.textContent =
+        'No camera available (missing or blocked) — you can join with your microphone.';
       ui.previewOff.classList.remove('is-hidden');
       ui.preCam.setAttribute('aria-pressed', 'true');
       ui.toggleCam.setAttribute('aria-pressed', 'true');
