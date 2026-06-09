@@ -60,6 +60,14 @@ pressing "Join" presents the Call ID to the Signaling Server and enters the Call
 _Avoid_: Lobby (connotes a gated, host-admitted waiting room — this is a local
 preview), green room.
 
+**Safety Number**:
+A short code (emoji + digits) derived by each Peer from **both** sides' DTLS
+certificate fingerprints during a Call. Compared verbally: matching codes prove
+no one — not even the Signaling Server — sits between the Peers; differing codes
+expose a man-in-the-middle. Changes with every Call. Shown in the UI as the
+"verification code".
+_Avoid_: Security code (vague), PIN, fingerprint (raw input, not the code).
+
 **Waiting**:
 The state of a Call _after_ one Peer has **joined** (presented the Call ID) but the
 other has not yet joined ("waiting for the other person…"). Distinct from
@@ -76,8 +84,9 @@ _Avoid_: Ringing (no notification is sent), lobby.
 
 - **A (MVP):** Trust the self-hosted Signaling Server. Media is P2P-encrypted.
   Adversary = commercial providers / passive eavesdroppers. ✅ chosen.
-- **B (later):** Out-of-band "safety number" verification so even a compromised
-  Signaling Server cannot MITM. Bolt-on.
+- **B (shipped 2026-06-10):** "Safety Number" verification — an in-call code
+  derived from both DTLS fingerprints, compared verbally, so even a compromised
+  Signaling Server cannot MITM undetected.
 - **C (later):** Hide metadata (who/when) via Tor. See roadmap — Phase 2 onion
   signaling, Phase 3 media-over-Tor (voice-only, quality cost).
 

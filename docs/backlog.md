@@ -8,7 +8,7 @@ Items move out of here into plans/ADRs when picked up.
 |---|---|---|---|---|
 | 1 | Passphrase gate (access control) | S | yes | **shipped** — ADR-0005, `4b97f81` |
 | 2 | Signaling rate limits | S | yes | **shipped** — ADR-0005, `4b97f81` |
-| 3 | Safety-number verification (threat model B) | M | no | open |
+| 3 | Safety-number verification (threat model B) | M | no | **shipped** |
 | 4 | Device pickers: mic + camera + speaker | M | no | **shipped** |
 | 5 | Stats panel on the status pill | M | no | **shipped** |
 | 6 | Video quality presets (Auto / Saver / HD) | S–M | no | **shipped** |
