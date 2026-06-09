@@ -136,6 +136,28 @@
               </button>
             </div>
             <button id="joinCall" class="btn btn-primary btn-lg" type="button">Join</button>
+            <div class="settings-group">
+              <label class="setting">
+                <span>Microphone</span>
+                <select class="device-select mic-select"></select>
+              </label>
+              <label class="setting">
+                <span>Camera</span>
+                <select class="device-select cam-select"></select>
+              </label>
+              <label class="setting spk-setting">
+                <span>Speaker</span>
+                <select class="device-select spk-select"></select>
+              </label>
+              <div class="setting">
+                <span id="qualityLabel">Quality</span>
+                <div class="quality-seg" role="radiogroup" aria-labelledby="qualityLabel">
+                  <button type="button" data-quality="auto" role="radio" aria-checked="true">Auto</button>
+                  <button type="button" data-quality="saver" role="radio" aria-checked="false">Saver</button>
+                  <button type="button" data-quality="hd" role="radio" aria-checked="false">HD</button>
+                </div>
+              </div>
+            </div>
             <p class="enc-cue">
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
                 <rect x="5" y="11" width="14" height="9" rx="2" />
@@ -157,13 +179,22 @@
             <video id="localVideo" class="local" autoplay playsinline muted></video>
           </div>
 
-          <div id="status" class="status" data-state="new">
+          <button id="status" class="status" data-state="new" type="button" aria-expanded="false" aria-controls="statsPanel">
             <span class="status-dot"></span>
             <span class="status-text">Connecting</span>
             <svg class="status-lock icon" viewBox="0 0 24 24" aria-hidden="true">
               <rect x="5" y="11" width="14" height="9" rx="2" />
               <path d="M8 11V8a4 4 0 0 1 8 0v3" />
             </svg>
+          </button>
+
+          <!-- Connection stats (tap the status pill) -->
+          <div id="statsPanel" class="stats-panel is-hidden">
+            <div class="stats-row"><span>Bitrate</span><span id="statBitrate">—</span></div>
+            <div class="stats-row"><span>Data used</span><span id="statData">—</span></div>
+            <div class="stats-row"><span>Latency</span><span id="statRtt">—</span></div>
+            <div class="stats-row"><span>Packet loss</span><span id="statLoss">—</span></div>
+            <div class="stats-row"><span>Path</span><span id="statPath">—</span></div>
           </div>
 
           <!-- Waiting overlay -->
@@ -189,12 +220,45 @@
               <svg class="icon icon-on" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2.5" /><path d="M16 10.5l5-3v9l-5-3" /></svg>
               <svg class="icon icon-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 10.5l5-3v9l-5-3" /><path d="M3 8.5v7A2.5 2.5 0 0 0 5.5 18h8" /><path d="M4 3l16 17" class="slash" /></svg>
             </button>
+            <button id="settingsBtn" class="round-btn" type="button" aria-expanded="false" aria-controls="settingsPanel" aria-label="Call settings">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 7h9M17.5 7H20" /><circle cx="15" cy="7" r="2.2" />
+                <path d="M4 12h2.5M11 12h9" /><circle cx="8.5" cy="12" r="2.2" />
+                <path d="M4 17h7M15.5 17H20" /><circle cx="13" cy="17" r="2.2" />
+              </svg>
+            </button>
             <button id="shareScreen" class="round-btn" type="button" aria-pressed="false" aria-label="Share your screen">
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2.5" /><path d="M12 8v5M9.5 10.5 12 8l2.5 2.5" /><path d="M9 21h6" /></svg>
             </button>
             <button id="hangup" class="round-btn round-danger" type="button" aria-label="Leave the call">
               <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 14.2c5-4.6 11.5-4.6 16.5 0l-2 2.1a1.6 1.6 0 0 1-2.1.2l-1.7-1.3a1.6 1.6 0 0 0-1-.3h-2.9a1.6 1.6 0 0 0-1 .3L6.6 16.5a1.6 1.6 0 0 1-2.1-.2Z" /></svg>
             </button>
+          </div>
+
+          <!-- In-call settings (gear button) -->
+          <div id="settingsPanel" class="settings-panel is-hidden">
+            <div class="settings-group">
+              <label class="setting">
+                <span>Microphone</span>
+                <select class="device-select mic-select"></select>
+              </label>
+              <label class="setting">
+                <span>Camera</span>
+                <select class="device-select cam-select"></select>
+              </label>
+              <label class="setting spk-setting">
+                <span>Speaker</span>
+                <select class="device-select spk-select"></select>
+              </label>
+              <div class="setting">
+                <span id="qualityLabel2">Quality</span>
+                <div class="quality-seg" role="radiogroup" aria-labelledby="qualityLabel2">
+                  <button type="button" data-quality="auto" role="radio" aria-checked="true">Auto</button>
+                  <button type="button" data-quality="saver" role="radio" aria-checked="false">Saver</button>
+                  <button type="button" data-quality="hd" role="radio" aria-checked="false">HD</button>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </section>

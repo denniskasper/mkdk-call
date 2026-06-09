@@ -357,6 +357,127 @@ h2 {
   color: var(--text-faint);
 }
 
+/* ── Device & quality settings (Pre-join inline + in-call popover) ─────────── */
+.settings-group {
+  display: grid;
+  gap: 10px;
+  margin-top: 22px;
+}
+.setting {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.device-select {
+  width: 100%;
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  font-family: inherit;
+  font-size: 13px;
+}
+.quality-seg {
+  display: inline-flex;
+  border: 1px solid var(--border-strong);
+  border-radius: 980px;
+  overflow: hidden;
+}
+.quality-seg button {
+  flex: 1;
+  appearance: none;
+  border: none;
+  background: none;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 13px;
+  padding: 7px 14px;
+  cursor: pointer;
+}
+.quality-seg button[aria-checked='true'] {
+  background: var(--action);
+  color: var(--on-action);
+}
+
+/* In-call settings popover (dark, frosted — sits above the control bar) */
+.settings-panel {
+  position: absolute;
+  left: 50%;
+  bottom: clamp(86px, 12vh, 110px);
+  transform: translateX(-50%);
+  z-index: 7;
+  width: min(92vw, 340px);
+  padding: 16px;
+  border-radius: var(--radius);
+  background: rgba(20, 20, 22, 0.78);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+.settings-panel .settings-group {
+  margin-top: 0;
+}
+.settings-panel .setting {
+  color: var(--on-stage-muted);
+}
+.settings-panel .device-select {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: var(--on-stage);
+}
+.settings-panel .device-select option {
+  background: #1f1f22;
+  color: var(--on-stage);
+}
+.settings-panel .quality-seg {
+  border-color: rgba(255, 255, 255, 0.2);
+}
+.settings-panel .quality-seg button {
+  color: var(--on-stage-muted);
+}
+.settings-panel .quality-seg button[aria-checked='true'] {
+  background: #ffffff;
+  color: #0b0b0c;
+}
+
+/* ── Stats panel (tap the status pill) ─────────────────────────────────────── */
+.status {
+  appearance: none;
+  border: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+.stats-panel {
+  position: absolute;
+  top: clamp(52px, 8vh, 68px);
+  left: clamp(12px, 2vw, 20px);
+  z-index: 7;
+  min-width: 230px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: rgba(20, 20, 22, 0.78);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--on-stage);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.stats-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 3px 0;
+}
+.stats-row span:first-child {
+  color: var(--on-stage-muted);
+}
+
 .enc-cue {
   display: inline-flex;
   align-items: center;

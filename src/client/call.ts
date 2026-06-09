@@ -1,6 +1,8 @@
 import type { Signaling } from './signaling';
 import type { IceServerConfig, ServerMessage } from '../shared/messages';
 
+export type QualityPreset = 'auto' | 'saver' | 'hd';
+
 export interface CallOptions {
   /** Perfect-negotiation role (impolite = first joiner). */
   polite: boolean;
@@ -141,6 +143,52 @@ export class Call {
     const sender = this.pc.getSenders().find((s) => s.track?.kind === 'video');
     if (sender) {
       await sender.replaceTrack(track);
+    }
+  }
+
+  /** Swap the outgoing audio track (device picker mid-call switch). */
+  async replaceAudioTrack(track: MediaStreamTrack | null): Promise<void> {
+    const sender = this.pc.getSenders().find((s) => s.track?.kind === 'audio');
+    if (sender) {
+      await sender.replaceTrack(track);
+    }
+  }
+
+  /**
+   * Apply a quality preset to the outgoing video (backlog #6): a bitrate cap
+   * and downscale for Saver, a high cap for HD, no caps for Auto. Encodings
+   * only exist once negotiation has run — callers re-apply on `connected`.
+   */
+  async applyQualityPreset(preset: QualityPreset): Promise<void> {
+    const sender = this.pc.getSenders().find((s) => s.track?.kind === 'video');
+    if (!sender) return;
+    const params = sender.getParameters();
+    if (!params.encodings || params.encodings.length === 0) return;
+    for (const enc of params.encodings) {
+      if (preset === 'saver') {
+        enc.maxBitrate = 300_000;
+        enc.scaleResolutionDownBy = 2;
+      } else if (preset === 'hd') {
+        enc.maxBitrate = 2_500_000;
+        delete enc.scaleResolutionDownBy;
+      } else {
+        delete enc.maxBitrate;
+        delete enc.scaleResolutionDownBy;
+      }
+    }
+    try {
+      await sender.setParameters(params);
+    } catch (err) {
+      console.warn('[call] setParameters failed', err);
+    }
+    // Best-effort capture-side hint; screen-share tracks are left alone.
+    const track = sender.track;
+    if (track && track.label && !track.label.toLowerCase().includes('screen')) {
+      const constraints: MediaTrackConstraints =
+        preset === 'saver'
+          ? { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 15 } }
+          : { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } };
+      await track.applyConstraints(constraints).catch(() => {});
     }
   }
 

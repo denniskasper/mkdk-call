@@ -1,8 +1,15 @@
 import './style.css';
 
 import { Signaling } from './signaling';
-import { Call } from './call';
-import { getLocalMedia, getScreenShare, supportsScreenShare } from './media';
+import { Call, type QualityPreset } from './call';
+import {
+  getLocalMedia,
+  getScreenShare,
+  getTrack,
+  listDevices,
+  supportsScreenShare,
+  supportsSpeakerSelection,
+} from './media';
 import { CALL_ID_RE, type IceServerConfig, type ServerMessage } from '../shared/messages';
 
 function el<T extends HTMLElement>(id: string): T {
@@ -37,9 +44,32 @@ const ui = {
   toggleMic: el<HTMLButtonElement>('toggleMic'),
   toggleCam: el<HTMLButtonElement>('toggleCam'),
   shareScreen: el<HTMLButtonElement>('shareScreen'),
+  settingsBtn: el<HTMLButtonElement>('settingsBtn'),
+  settingsPanel: el('settingsPanel'),
+  statsPanel: el('statsPanel'),
+  statBitrate: el('statBitrate'),
+  statData: el('statData'),
+  statRtt: el('statRtt'),
+  statLoss: el('statLoss'),
+  statPath: el('statPath'),
   hangup: el<HTMLButtonElement>('hangup'),
   toast: el('toast'),
 };
+
+function lsGet(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function lsSet(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* private mode */
+  }
+}
 
 // ── State ───────────────────────────────────────────────────────────────────
 let signaling: Signaling | null = null;
@@ -128,7 +158,10 @@ function toggleCam(): void {
 function ensureLocalMedia(): Promise<MediaStream> {
   if (localStream) return Promise.resolve(localStream);
   if (!localMediaPromise) {
-    localMediaPromise = getLocalMedia().then((stream) => {
+    localMediaPromise = getLocalMedia({
+      micId: lsGet('mkdk-mic') ?? undefined,
+      camId: lsGet('mkdk-cam') ?? undefined,
+    }).then((stream) => {
       localStream = stream;
       return stream;
     });
@@ -136,11 +169,156 @@ function ensureLocalMedia(): Promise<MediaStream> {
   return localMediaPromise;
 }
 
+// ── Device pickers (backlog #4) ──────────────────────────────────────────────
+// Two control sets share the same classes (Pre-join inline + in-call popover).
+const micSelects = [...document.querySelectorAll<HTMLSelectElement>('select.mic-select')];
+const camSelects = [...document.querySelectorAll<HTMLSelectElement>('select.cam-select')];
+const spkSelects = [...document.querySelectorAll<HTMLSelectElement>('select.spk-select')];
+
+function fillSelects(
+  selects: HTMLSelectElement[],
+  devices: MediaDeviceInfo[],
+  fallbackLabel: string,
+  selectedId: string | undefined,
+): void {
+  for (const sel of selects) {
+    sel.innerHTML = '';
+    devices.forEach((d, i) => {
+      const opt = document.createElement('option');
+      opt.value = d.deviceId;
+      opt.textContent = d.label || `${fallbackLabel} ${i + 1}`;
+      sel.append(opt);
+    });
+    if (selectedId) sel.value = selectedId;
+  }
+}
+
+function currentTrackDeviceId(kind: 'audio' | 'video'): string | undefined {
+  const track =
+    kind === 'audio' ? localStream?.getAudioTracks()[0] : localStream?.getVideoTracks()[0];
+  return track?.getSettings().deviceId;
+}
+
+async function populateDeviceSelects(): Promise<void> {
+  if (!supportsSpeakerSelection()) {
+    for (const row of document.querySelectorAll('.spk-setting')) row.classList.add('is-hidden');
+  }
+  let lists;
+  try {
+    lists = await listDevices();
+  } catch {
+    return;
+  }
+  fillSelects(micSelects, lists.mics, 'Microphone', currentTrackDeviceId('audio') ?? lsGet('mkdk-mic') ?? undefined);
+  fillSelects(camSelects, lists.cams, 'Camera', currentTrackDeviceId('video') ?? lsGet('mkdk-cam') ?? undefined);
+  fillSelects(spkSelects, lists.speakers, 'Speaker', lsGet('mkdk-spk') ?? undefined);
+}
+
+async function switchMic(deviceId: string): Promise<void> {
+  if (!localStream || !deviceId) return;
+  try {
+    const next = await getTrack('audio', deviceId);
+    const old = localStream.getAudioTracks()[0];
+    next.enabled = old?.enabled ?? true; // a muted mic stays muted across the switch
+    if (old) {
+      localStream.removeTrack(old);
+      old.stop();
+    }
+    localStream.addTrack(next);
+    await call?.replaceAudioTrack(next);
+    lsSet('mkdk-mic', deviceId);
+  } catch {
+    toast('Could not switch the microphone.');
+  }
+}
+
+async function switchCam(deviceId: string): Promise<void> {
+  if (!localStream || !deviceId) return;
+  try {
+    const next = await getTrack('video', deviceId);
+    const old = localStream.getVideoTracks()[0];
+    next.enabled = old?.enabled ?? true;
+    if (old) {
+      localStream.removeTrack(old);
+      old.stop();
+    }
+    localStream.addTrack(next);
+    if (screenStream) {
+      cameraTrack = next; // mid-share: the new camera takes over when the share ends
+    } else {
+      await call?.replaceVideoTrack(next);
+    }
+    lsSet('mkdk-cam', deviceId);
+  } catch {
+    toast('Could not switch the camera.');
+  }
+}
+
+async function applySpeaker(deviceId: string): Promise<void> {
+  if (!deviceId || !supportsSpeakerSelection()) return;
+  try {
+    await ui.remoteVideo.setSinkId(deviceId);
+    lsSet('mkdk-spk', deviceId);
+  } catch {
+    toast('Could not switch the speaker.');
+  }
+}
+
+for (const sel of micSelects)
+  sel.addEventListener('change', () => {
+    void switchMic(sel.value);
+    for (const other of micSelects) other.value = sel.value;
+  });
+for (const sel of camSelects)
+  sel.addEventListener('change', () => {
+    void switchCam(sel.value);
+    for (const other of camSelects) other.value = sel.value;
+  });
+for (const sel of spkSelects)
+  sel.addEventListener('change', () => {
+    void applySpeaker(sel.value);
+    for (const other of spkSelects) other.value = sel.value;
+  });
+navigator.mediaDevices?.addEventListener?.('devicechange', () => void populateDeviceSelects());
+
+// ── Quality presets (backlog #6) ─────────────────────────────────────────────
+const qualityButtons = [...document.querySelectorAll<HTMLButtonElement>('.quality-seg button')];
+
+function currentQuality(): QualityPreset {
+  const q = lsGet('mkdk-quality');
+  return q === 'saver' || q === 'hd' ? q : 'auto';
+}
+function syncQualityUI(q: QualityPreset): void {
+  for (const btn of qualityButtons) {
+    btn.setAttribute('aria-checked', String(btn.dataset.quality === q));
+  }
+}
+function setQuality(q: QualityPreset): void {
+  lsSet('mkdk-quality', q);
+  syncQualityUI(q);
+  void call?.applyQualityPreset(q);
+}
+for (const btn of qualityButtons) {
+  btn.addEventListener('click', () => setQuality((btn.dataset.quality as QualityPreset) ?? 'auto'));
+}
+syncQualityUI(currentQuality());
+
 // ── Idle auto-hide of in-call chrome ──────────────────────────────────────────
+function panelOpen(panel: HTMLElement): boolean {
+  return !panel.classList.contains('is-hidden');
+}
+
 function poke(): void {
   ui.stage.classList.remove('idle');
   window.clearTimeout(idleTimer);
-  idleTimer = window.setTimeout(() => ui.stage.classList.add('idle'), 3500);
+  idleTimer = window.setTimeout(() => {
+    // Keep chrome visible while a panel is open.
+    if (panelOpen(ui.settingsPanel) || panelOpen(ui.statsPanel)) {
+      poke();
+      return;
+    }
+    ui.stage.classList.add('idle');
+  }, 3500);
 }
 
 // ── Pre-join ─────────────────────────────────────────────────────────────────
@@ -153,6 +331,7 @@ async function goPreJoin(callId: string): Promise<void> {
     void ui.previewVideo.play().catch(() => {});
     syncMicButtons(!(stream.getAudioTracks()[0]?.enabled ?? true));
     syncCamButtons(!(stream.getVideoTracks()[0]?.enabled ?? true));
+    void populateDeviceSelects(); // labels are available once permission is granted
   } catch {
     toast('Camera/microphone unavailable — check permissions.');
   }
@@ -171,13 +350,19 @@ function startPeerConnection(): void {
       ui.stage.classList.add('has-remote');
       void ui.remoteVideo.play().catch(() => {});
     },
-    onConnectionState: (state) => setStatus(state),
+    onConnectionState: (state) => {
+      setStatus(state);
+      // Encodings exist only after negotiation — (re)apply the preset here.
+      if (state === 'connected') void call?.applyQualityPreset(currentQuality());
+    },
   });
-  if (FORCE_RELAY) {
-    (window as Window & { __pc?: RTCPeerConnection }).__pc = call.pc;
-  }
+  // Page-local handle for the force-relay check and the e2e tests.
+  (window as Window & { __pc?: RTCPeerConnection }).__pc = call.pc;
   setStatus('connecting');
-  void ensureLocalMedia().then((stream) => call?.addStream(stream));
+  void ensureLocalMedia().then(async (stream) => {
+    call?.addStream(stream);
+    await call?.applyQualityPreset(currentQuality());
+  });
 }
 
 function queueSignal(msg: ServerMessage): void {
@@ -191,6 +376,8 @@ async function enterCall(callId: string): Promise<void> {
   ui.stage.classList.remove('has-remote');
   ui.localVideo.srcObject = localStream;
   void ui.localVideo.play().catch(() => {});
+  const storedSpeaker = lsGet('mkdk-spk');
+  if (storedSpeaker) void applySpeaker(storedSpeaker);
   setStatus('new');
   poke();
 
@@ -312,6 +499,11 @@ function resetToLanding(): void {
   ui.passRow.classList.add('is-hidden');
   ui.passInput.type = 'password';
   ui.passToggle.setAttribute('aria-pressed', 'false');
+  ui.settingsPanel.classList.add('is-hidden');
+  ui.settingsBtn.setAttribute('aria-expanded', 'false');
+  ui.statsPanel.classList.add('is-hidden');
+  ui.status.setAttribute('aria-expanded', 'false');
+  stopStatsPolling();
   signalChain = Promise.resolve();
   window.clearTimeout(idleTimer);
 
@@ -382,6 +574,98 @@ if (!supportsScreenShare()) {
 ui.shareScreen.addEventListener('click', () => {
   void (screenStream ? stopScreenShare() : startScreenShare());
 });
+
+// ── In-call settings popover ─────────────────────────────────────────────────
+ui.settingsBtn.addEventListener('click', () => {
+  const open = !panelOpen(ui.settingsPanel);
+  ui.settingsPanel.classList.toggle('is-hidden', !open);
+  ui.settingsBtn.setAttribute('aria-expanded', String(open));
+  if (open) void populateDeviceSelects();
+});
+
+// ── Stats panel (backlog #5): tap the status pill ───────────────────────────
+let statsTimer: number | undefined;
+let lastSample: { bytes: number; t: number } | null = null;
+
+ui.status.addEventListener('click', () => {
+  const open = !panelOpen(ui.statsPanel);
+  ui.statsPanel.classList.toggle('is-hidden', !open);
+  ui.status.setAttribute('aria-expanded', String(open));
+  if (open) {
+    lastSample = null;
+    void pollStats();
+    statsTimer = window.setInterval(() => void pollStats(), 2000);
+  } else {
+    stopStatsPolling();
+  }
+});
+
+function stopStatsPolling(): void {
+  window.clearInterval(statsTimer);
+  statsTimer = undefined;
+}
+
+function fmtBitrate(bps: number): string {
+  return bps >= 1_000_000
+    ? `${(bps / 1_000_000).toFixed(1)} Mbit/s`
+    : `${Math.round(bps / 1000)} kbit/s`;
+}
+
+interface StatsRec {
+  type: string;
+  state?: string;
+  nominated?: boolean;
+  bytesSent?: number;
+  bytesReceived?: number;
+  currentRoundTripTime?: number;
+  localCandidateId?: string;
+  packetsLost?: number;
+  packetsReceived?: number;
+  candidateType?: string;
+}
+
+async function pollStats(): Promise<void> {
+  const pc = call?.pc;
+  if (!pc || pc.connectionState === 'closed') return;
+  let stats: RTCStatsReport;
+  try {
+    stats = await pc.getStats();
+  } catch {
+    return;
+  }
+  let pair: StatsRec | null = null;
+  let lost = 0;
+  let received = 0;
+  stats.forEach((r: StatsRec) => {
+    if (r.type === 'candidate-pair' && r.state === 'succeeded' && (r.nominated || !pair)) {
+      pair = r;
+    }
+    if (r.type === 'inbound-rtp') {
+      lost += r.packetsLost ?? 0;
+      received += r.packetsReceived ?? 0;
+    }
+  });
+  // TS narrows `pair` to null here (mutation happens inside the forEach closure).
+  const p = pair as StatsRec | null;
+  const bytes = (p?.bytesSent ?? 0) + (p?.bytesReceived ?? 0);
+  const now = Date.now();
+  if (lastSample && now > lastSample.t) {
+    const bps = ((bytes - lastSample.bytes) * 8000) / (now - lastSample.t);
+    ui.statBitrate.textContent = fmtBitrate(Math.max(0, bps));
+  }
+  lastSample = { bytes, t: now };
+  ui.statData.textContent = `${(bytes / 1_000_000).toFixed(1)} MB`;
+  ui.statRtt.textContent =
+    p?.currentRoundTripTime != null ? `${Math.round(p.currentRoundTripTime * 1000)} ms` : '—';
+  const total = lost + received;
+  ui.statLoss.textContent = total > 0 ? `${((100 * lost) / total).toFixed(1)} %` : '—';
+  const local = p?.localCandidateId ? (stats.get(p.localCandidateId) as StatsRec) : undefined;
+  ui.statPath.textContent = local
+    ? local.candidateType === 'relay'
+      ? 'Relayed (TURN)'
+      : 'Direct (P2P)'
+    : '—';
+}
 
 ui.hangup.addEventListener('click', hangUp);
 
