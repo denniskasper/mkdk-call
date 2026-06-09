@@ -1,0 +1,73 @@
+# mkdk-call
+
+A self-hosted, end-to-end-encrypted 1:1 voice and video calling application. The
+goal is private real-time communication with **no third-party provider able to
+access call content** — media travels directly between the two participants and
+is encrypted peer-to-peer.
+
+## Language
+
+**Call**:
+A real-time session carrying live audio and/or video between exactly two Peers.
+_Avoid_: Meeting, room, conference (those imply 3+ participants / a media server).
+
+**Peer**:
+One of the two participants in a Call. Each Peer runs the app in their own
+browser/device.
+_Avoid_: User, client, party (when the real-time-endpoint sense is meant).
+
+**Media**:
+The live audio/video streams exchanged during a Call. Media is always encrypted
+peer-to-peer and never readable by any server.
+_Avoid_: Stream (ambiguous), content.
+
+**Signaling Server**:
+The introduction service (hosted on the user's VPS) that lets two Peers discover
+each other and exchange the information needed to open a direct connection. It
+handles connection setup only — **no Media ever flows through it**.
+_Avoid_: Server (unqualified), backend.
+
+**Relay** (TURN):
+A fallback server that forwards Media packets when two Peers cannot connect
+directly (restrictive NAT/firewall). A Relay only ever sees **ciphertext** — it
+cannot decrypt Media.
+_Avoid_: Proxy, media server, SFU.
+
+**Call Link**:
+The shareable artifact one Peer sends to the other (out-of-band) to start a Call.
+It carries an unguessable Call ID and doubles as the access control — only
+someone holding the link can join. **Reusable and long-lived** — the two Peers
+keep one link and use it as a permanent private line.
+_Avoid_: Room link, invite, meeting URL.
+
+**Call ID**:
+The unguessable identifier embedded in a Call Link. **Browser-generated**
+(~128-bit crypto-random), so the Signaling Server stays stateless. The server
+pairs the two Peers presenting the same Call ID. Acts as a shared secret.
+_Avoid_: Room ID, session token.
+
+**Waiting**:
+The state of a Call when one Peer has arrived via the Call Link but the other has
+not yet joined ("waiting for the other person…").
+_Avoid_: Ringing (no notification is sent), lobby.
+
+## Relationships
+
+- A **Call** connects exactly two **Peers** (1:1 only — group calling is out of scope).
+- A **Call** is brokered by the **Signaling Server** but its **Media** flows directly between **Peers**.
+- A **Relay** carries **Media** only as an encrypted fallback; it is never required for content secrecy.
+
+## Threat model (locked: level A, upgradeable)
+
+- **A (MVP):** Trust the self-hosted Signaling Server. Media is P2P-encrypted.
+  Adversary = commercial providers / passive eavesdroppers. ✅ chosen.
+- **B (later):** Out-of-band "safety number" verification so even a compromised
+  Signaling Server cannot MITM. Bolt-on.
+- **C (later):** Hide metadata (who/when) via Tor. See roadmap — Phase 2 onion
+  signaling, Phase 3 media-over-Tor (voice-only, quality cost).
+
+## Flagged ambiguities
+
+- "Like Jitsi / Discord / Teams" — used as a **look-and-feel** reference only.
+  Architecturally those route Media through their servers and are mostly **not**
+  P2P-E2E; this project deliberately does **not** route Media through any server.
