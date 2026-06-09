@@ -46,9 +46,17 @@ The unguessable identifier embedded in a Call Link. **Browser-generated**
 pairs the two Peers presenting the same Call ID. Acts as a shared secret.
 _Avoid_: Room ID, session token.
 
+**Pre-join**:
+A Peer's local readiness state _before_ entering a Call — live self-preview with
+mic/camera toggles. The Peer is **not yet in the room and occupies no slot**;
+pressing "Join" presents the Call ID to the Signaling Server and enters the Call.
+_Avoid_: Lobby (connotes a gated, host-admitted waiting room — this is a local
+preview), green room.
+
 **Waiting**:
-The state of a Call when one Peer has arrived via the Call Link but the other has
-not yet joined ("waiting for the other person…").
+The state of a Call _after_ one Peer has **joined** (presented the Call ID) but the
+other has not yet joined ("waiting for the other person…"). Distinct from
+**Pre-join**: Waiting is _in_ the room; Pre-join is _before_ entering it.
 _Avoid_: Ringing (no notification is sent), lobby.
 
 ## Relationships
