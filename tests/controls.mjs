@@ -40,9 +40,13 @@ try {
   // Establish a connected call.
   await caller.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
   await caller.click('#createCall');
+  await caller.waitForSelector('#prejoin:not(.is-hidden)', { timeout: 10000 });
   await caller.waitForFunction(() => location.hash.length > 4, null, { timeout: 10000 });
   const link = await caller.evaluate(() => location.href);
+  await caller.click('#joinCall');
   await callee.goto(link, { waitUntil: 'domcontentloaded' });
+  await callee.waitForSelector('#prejoin:not(.is-hidden)', { timeout: 10000 });
+  await callee.click('#joinCall');
   await caller.waitForSelector('#status[data-state="connected"]', { timeout: 25000 });
   await callee.waitForSelector('#status[data-state="connected"]', { timeout: 25000 });
   check(true, 'call connected (setup)');

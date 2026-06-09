@@ -1,8 +1,7 @@
-// End-to-end two-peer call test (Phase 2 milestone), written against the
-// Playwright *programmatic* API rather than the test runner — the runner hangs
-// in this sandbox, the programmatic browser works fine. Drives two isolated
-// browser contexts with synthetic media through the real create/join flow and
-// asserts a live two-way connection.
+// End-to-end two-peer call test, written against the Playwright *programmatic*
+// API (the test runner hangs in this sandbox, the programmatic browser works).
+// Drives two isolated browser contexts with synthetic media through the real
+// landing → Pre-join → Join → call flow and asserts a live two-way connection.
 //
 // Requires a dev server on BASE_URL (default http://localhost:5173).
 // Run: pnpm test:e2e
@@ -14,6 +13,25 @@ let failures = 0;
 function check(cond, label) {
   console.log(`  ${cond ? '✓' : '✗ FAIL —'} ${label}`);
   if (!cond) failures++;
+}
+
+/** Click through the Pre-join lobby into the call. */
+async function joinFromPrejoin(page) {
+  await page.waitForSelector('#prejoin:not(.is-hidden)', { timeout: 10000 });
+  await page.click('#joinCall');
+}
+
+async function waitVideoLive(page, id, timeout = 8000) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    const ok = await page.evaluate((vid) => {
+      const v = document.getElementById(vid);
+      return !!v && v.videoWidth > 0;
+    }, id);
+    if (ok) return true;
+    await page.waitForTimeout(200);
+  }
+  return false;
 }
 
 async function waitRemoteLive(page, timeout = 20000) {
@@ -52,19 +70,25 @@ try {
   const caller = await ctxA.newPage();
   const callee = await ctxB.newPage();
 
-  // Caller creates a call → mints a link.
+  // Caller creates a call → lands in Pre-join with a minted link.
   await caller.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
   await caller.click('#createCall');
+  await caller.waitForSelector('#prejoin:not(.is-hidden)', { timeout: 10000 });
   await caller.waitForFunction(() => location.hash.length > 4, null, { timeout: 10000 });
   const link = await caller.evaluate(() => location.href);
   check(link.includes('#k-'), 'caller minted a Call Link');
 
-  // Caller shows the waiting overlay.
-  await caller.waitForSelector('#waiting:not(.is-hidden)', { timeout: 5000 });
-  check(true, 'caller shows the waiting overlay');
+  // Pre-join shows a live self-preview before joining.
+  check(await waitVideoLive(caller, 'previewVideo'), 'pre-join shows a live camera preview');
 
-  // Callee opens the same link.
+  // Caller joins → waiting overlay.
+  await caller.click('#joinCall');
+  await caller.waitForSelector('#waiting:not(.is-hidden)', { timeout: 8000 });
+  check(true, 'caller shows the waiting overlay after joining');
+
+  // Callee opens the same link and joins from its own Pre-join.
   await callee.goto(link, { waitUntil: 'domcontentloaded' });
+  await joinFromPrejoin(callee);
 
   // Both peers reach a connected state.
   await caller.waitForSelector('#status[data-state="connected"]', { timeout: 25000 });
@@ -84,10 +108,11 @@ try {
   check(tA.audio === 1 && tA.video === 1, 'caller receives 1 remote audio + 1 video track');
   check(tB.audio === 1 && tB.video === 1, 'callee receives 1 remote audio + 1 video track');
 
-  // Third peer is rejected (2-Peer occupancy cap) and bounced to the landing.
+  // Third peer is rejected (2-Peer cap) on Join and bounced to the landing.
   const ctxC = await browser.newContext(ctxOpts);
   const third = await ctxC.newPage();
   await third.goto(link, { waitUntil: 'domcontentloaded' });
+  await joinFromPrejoin(third);
   await third.waitForSelector('#toast:not(.is-hidden)', { timeout: 8000 });
   const toastText = (await third.textContent('#toast')) ?? '';
   check(/two people|full/i.test(toastText), 'third peer is rejected with a "call full" message');

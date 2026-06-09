@@ -31,11 +31,15 @@ try {
 
   await caller.goto(`${BASE}/?relay=1`, { waitUntil: 'domcontentloaded' });
   await caller.click('#createCall');
+  await caller.waitForSelector('#prejoin:not(.is-hidden)', { timeout: 10000 });
   await caller.waitForFunction(() => location.hash.length > 4, null, { timeout: 10000 });
   const link = await caller.evaluate(() => location.href);
   check(link.includes('relay=1'), 'relay debug flag is carried in the Call Link');
+  await caller.click('#joinCall');
 
   await callee.goto(link, { waitUntil: 'domcontentloaded' });
+  await callee.waitForSelector('#prejoin:not(.is-hidden)', { timeout: 10000 });
+  await callee.click('#joinCall');
 
   // Connecting at all with relay-only ICE proves the TURN creds + server work.
   await caller.waitForSelector('#status[data-state="connected"]', { timeout: 30000 });
