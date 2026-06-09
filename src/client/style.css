@@ -308,6 +308,23 @@ h2 {
 .prejoin-side .btn {
   width: 100%;
 }
+.pass-row {
+  margin-bottom: 14px;
+}
+.text-input {
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  font-family: inherit;
+  font-size: 15px;
+}
+.text-input::placeholder {
+  color: var(--text-faint);
+}
+
 .enc-cue {
   display: inline-flex;
   align-items: center;

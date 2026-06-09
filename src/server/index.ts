@@ -1,6 +1,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer, type WebSocket, type RawData } from 'ws';
 import { Rooms, type Peer } from './rooms';
@@ -63,14 +64,48 @@ const server = http.createServer((req, res) => {
   serveStatic(req, res);
 });
 
+// ── Access gate + rate limits (ADR-0005) ────────────────────────────────────
+// Passphrase: optional shared secret gating the deployment. Unset = disabled.
+const PASSPHRASE = process.env.APP_PASSPHRASE ?? '';
+// Limits are an abuse ceiling, not a quota — generous enough for Peers behind
+// the same NAT. In-memory only, consistent with the no-DB design.
+const MAX_CONNS_PER_IP = Number(process.env.RATE_MAX_CONNS_PER_IP ?? 16);
+const MSG_BUCKET_CAPACITY = 50; // burst (call setup is bursty, then quiet)
+const MSG_REFILL_PER_SEC = 10;
+const MAX_PASS_FAILURES = 5;
+const MAX_FRAME_BYTES = 64 * 1024; // an SDP is a few KB
+
+/** Constant-time passphrase check (hash both sides to equalise length). */
+function passphraseOk(given: unknown): boolean {
+  if (!PASSPHRASE) return true;
+  if (typeof given !== 'string') return false;
+  const a = crypto.createHash('sha256').update(given).digest();
+  const b = crypto.createHash('sha256').update(PASSPHRASE).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
+/** Client IP: Traefik's X-Forwarded-For in production (the app port is not
+ * directly reachable there), socket address in dev. */
+function clientIp(req: http.IncomingMessage): string {
+  const xff = req.headers['x-forwarded-for'];
+  const first = (Array.isArray(xff) ? xff[0] : xff)?.split(',')[0]?.trim();
+  return first || req.socket.remoteAddress || 'unknown';
+}
+
+const ipConns = new Map<string, number>();
+
 // ── Signaling ──────────────────────────────────────────────────────────────
 const rooms = new Rooms();
-const wss = new WebSocketServer({ server, path: '/ws' });
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: MAX_FRAME_BYTES });
 
 interface Connection {
   callId?: string;
   peer?: Peer;
   isAlive: boolean;
+  ip: string;
+  tokens: number;
+  lastRefill: number;
+  passFailures: number;
 }
 
 const connections = new Map<WebSocket, Connection>();
@@ -108,14 +143,41 @@ function handleLeave(ws: WebSocket): void {
   }
 }
 
-wss.on('connection', (ws) => {
-  const conn: Connection = { isAlive: true };
+wss.on('connection', (ws, req) => {
+  const ip = clientIp(req);
+  const active = ipConns.get(ip) ?? 0;
+  if (active >= MAX_CONNS_PER_IP) {
+    ws.close(1008, 'too-many-connections');
+    return;
+  }
+  ipConns.set(ip, active + 1);
+
+  const conn: Connection = {
+    isAlive: true,
+    ip,
+    tokens: MSG_BUCKET_CAPACITY,
+    lastRefill: Date.now(),
+    passFailures: 0,
+  };
   connections.set(ws, conn);
   ws.on('pong', () => {
     conn.isAlive = true;
   });
 
   ws.on('message', (raw) => {
+    // Token bucket: refill by elapsed time, spend one per message.
+    const now = Date.now();
+    conn.tokens = Math.min(
+      MSG_BUCKET_CAPACITY,
+      conn.tokens + ((now - conn.lastRefill) / 1000) * MSG_REFILL_PER_SEC,
+    );
+    conn.lastRefill = now;
+    if (conn.tokens < 1) {
+      ws.terminate();
+      return;
+    }
+    conn.tokens -= 1;
+
     const msg = parseMessage(raw);
     if (!msg) return;
 
@@ -126,6 +188,16 @@ wss.on('connection', (ws) => {
       if (typeof callId !== 'string' || !CALL_ID_RE.test(callId)) {
         send(ws, { type: 'error', reason: 'invalid-call-id' });
         ws.close();
+        return;
+      }
+      // Passphrase gate (ADR-0005): reject before any room state or TURN
+      // credentials exist. Socket stays open so the client can retry.
+      if (!passphraseOk(msg.passphrase)) {
+        conn.passFailures += 1;
+        send(ws, { type: 'error', reason: 'passphrase-required' });
+        if (conn.passFailures >= MAX_PASS_FAILURES) {
+          ws.close(1008, 'too-many-attempts');
+        }
         return;
       }
       const result = rooms.join(callId, ws);
@@ -168,6 +240,9 @@ wss.on('connection', (ws) => {
   ws.on('close', () => {
     handleLeave(ws);
     connections.delete(ws);
+    const left = (ipConns.get(conn.ip) ?? 1) - 1;
+    if (left <= 0) ipConns.delete(conn.ip);
+    else ipConns.set(conn.ip, left);
   });
   ws.on('error', () => {
     /* surfaced via close */

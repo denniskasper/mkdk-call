@@ -21,6 +21,8 @@ const ui = {
   previewOff: el('previewOff'),
   preMic: el<HTMLButtonElement>('preMic'),
   preCam: el<HTMLButtonElement>('preCam'),
+  passRow: el('passRow'),
+  passInput: el<HTMLInputElement>('passInput'),
   joinCall: el<HTMLButtonElement>('joinCall'),
   call: el('call'),
   stage: el('stage'),
@@ -46,6 +48,9 @@ let localMediaPromise: Promise<MediaStream> | null = null;
 let peerConfig: { polite: boolean; iceServers: IceServerConfig[] } | null = null;
 let signalChain: Promise<void> = Promise.resolve();
 let pendingCallId: string | null = null;
+// Passphrase (ADR-0005): from the Call Link, the Pre-join field, or localStorage.
+let linkPassphrase: string | null = null;
+let attemptedPassphrase: string | undefined;
 let screenStream: MediaStream | null = null;
 let cameraTrack: MediaStreamTrack | null = null;
 let idleTimer: number | undefined;
@@ -201,13 +206,51 @@ async function enterCall(callId: string): Promise<void> {
     setStatus('failed');
     return;
   }
-  signaling.send({ type: 'join', callId });
+  attemptedPassphrase = resolvePassphrase();
+  signaling.send({ type: 'join', callId, passphrase: attemptedPassphrase });
+}
+
+function resolvePassphrase(): string | undefined {
+  const typed = ui.passInput.value.trim();
+  if (typed) return typed;
+  if (linkPassphrase) return linkPassphrase;
+  try {
+    return localStorage.getItem('mkdk-pass') ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The server demands a Passphrase — back to Pre-join with the field revealed. */
+function requirePassphrase(): void {
+  signaling?.close();
+  signaling = null;
+  showScreen('prejoin');
+  ui.passRow.classList.remove('is-hidden');
+  ui.passInput.focus();
+  toast('This server requires a passphrase.');
 }
 
 function handleServerMessage(msg: ServerMessage): void {
   switch (msg.type) {
     case 'joined':
       peerConfig = { polite: msg.polite, iceServers: msg.iceServers };
+      // The accepted Passphrase: remember it and carry it in the Call Link so
+      // the invited Peer keeps the zero-friction "just open the link" flow.
+      if (attemptedPassphrase) {
+        try {
+          localStorage.setItem('mkdk-pass', attemptedPassphrase);
+        } catch {
+          /* private mode */
+        }
+        if (pendingCallId) {
+          history.replaceState(
+            null,
+            '',
+            `${location.pathname}${location.search}#${pendingCallId}&p=${encodeURIComponent(attemptedPassphrase)}`,
+          );
+        }
+      }
       ui.callLink.value = location.href;
       ui.waiting.classList.remove('is-hidden');
       break;
@@ -233,6 +276,10 @@ function handleServerMessage(msg: ServerMessage): void {
       queueSignal(msg);
       break;
     case 'error':
+      if (msg.reason === 'passphrase-required') {
+        requirePassphrase();
+        break;
+      }
       toast(`Could not join the call (${msg.reason}).`);
       resetToLanding();
       break;
@@ -259,6 +306,9 @@ function resetToLanding(): void {
   localMediaPromise = null;
   peerConfig = null;
   pendingCallId = null;
+  linkPassphrase = null;
+  attemptedPassphrase = undefined;
+  ui.passRow.classList.add('is-hidden');
   signalChain = Promise.resolve();
   window.clearTimeout(idleTimer);
 
@@ -352,15 +402,19 @@ function generateCallId(): string {
   return `k-${hex}`; // ~128-bit, URL-safe, matches CALL_ID_RE
 }
 
-function callIdFromUrl(): string | null {
-  const raw = location.hash.replace(/^#/, '');
-  return CALL_ID_RE.test(raw) ? raw : null;
+/** Call Link hash: `#<callId>` optionally followed by `&p=<passphrase>`. */
+function parseCallLink(): { callId: string; passphrase: string | null } | null {
+  const [id, ...params] = location.hash.replace(/^#/, '').split('&');
+  if (!CALL_ID_RE.test(id)) return null;
+  const p = params.find((kv) => kv.startsWith('p='));
+  return { callId: id, passphrase: p ? decodeURIComponent(p.slice(2)) : null };
 }
 
 // ── Routing ─────────────────────────────────────────────────────────────────────
-const initialCallId = callIdFromUrl();
-if (initialCallId) {
-  void goPreJoin(initialCallId);
+const initialLink = parseCallLink();
+if (initialLink) {
+  linkPassphrase = initialLink.passphrase;
+  void goPreJoin(initialLink.callId);
 } else {
   showScreen('landing');
 }

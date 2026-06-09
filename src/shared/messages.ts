@@ -17,7 +17,7 @@ export interface IceServerConfig {
 
 /** Client → Server */
 export type ClientMessage =
-  | { type: 'join'; callId: CallId }
+  | { type: 'join'; callId: CallId; passphrase?: string }
   | { type: 'description'; description: RTCSessionDescriptionInit }
   | { type: 'candidate'; candidate: RTCIceCandidateInit | null }
   | { type: 'bye' };
@@ -28,6 +28,7 @@ export type ServerMessage =
   | { type: 'peer-joined' }
   | { type: 'peer-left' }
   | { type: 'full' }
+  // reasons: 'invalid-call-id' | 'passphrase-required' (ADR-0005 gate)
   | { type: 'error'; reason: string }
   | { type: 'description'; description: RTCSessionDescriptionInit }
   | { type: 'candidate'; candidate: RTCIceCandidateInit | null };

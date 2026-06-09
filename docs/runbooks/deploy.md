@@ -98,6 +98,8 @@ New **Application** → **GitHub** → repo `denniskasper/mkdk-call`, branch `ma
   TURN_URLS=turn:turn.denniskasper.dev:3478?transport=udp
   STUN_URLS=stun:turn.denniskasper.dev:3478
   SIGNALING_PORT=8080
+  # optional access gate (ADR-0005) — unset = open:
+  APP_PASSPHRASE=<a high-entropy shared phrase>
   ```
 
 Deploy. WebSockets (`/ws`) pass through Traefik with no extra config. With
