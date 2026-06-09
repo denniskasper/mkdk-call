@@ -288,6 +288,54 @@ h2 {
   width: 34px;
   height: 34px;
 }
+.media-error {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+  text-align: center;
+  background: var(--stage);
+  color: var(--on-stage);
+}
+.media-error .icon {
+  width: 32px;
+  height: 32px;
+  color: var(--warn);
+}
+.media-error h3 {
+  margin: 4px 0 0;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.media-error p {
+  margin: 0 0 10px;
+  max-width: 34em;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--on-stage-muted);
+}
+.btn-frost {
+  background: var(--frost);
+  color: var(--on-stage);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+.btn-frost:hover {
+  background: var(--frost-hover);
+}
+
+.btn:disabled,
+.round-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}
+
 .preview-controls {
   position: absolute;
   left: 0;

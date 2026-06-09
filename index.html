@@ -95,7 +95,17 @@
                 <circle cx="12" cy="9" r="3.4" />
                 <path d="M5.5 21a6.5 6.5 0 0 1 13 0" />
               </svg>
-              <span>Camera is off</span>
+              <span id="previewOffText">Camera is off</span>
+            </div>
+            <div class="media-error is-hidden" id="mediaError" role="alert">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 3.5 2.8 19.5h18.4Z" />
+                <path d="M12 9.8v4.4" />
+                <circle cx="12" cy="16.8" r="0.4" />
+              </svg>
+              <h3 id="mediaErrorTitle">Camera &amp; microphone unavailable</h3>
+              <p id="mediaErrorText"></p>
+              <button id="retryMedia" class="btn btn-frost" type="button">Try again</button>
             </div>
             <div class="preview-controls">
               <button id="preMic" class="round-btn" type="button" aria-pressed="false" aria-label="Mute microphone">

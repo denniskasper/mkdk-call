@@ -3,12 +3,14 @@ import './style.css';
 import { Signaling } from './signaling';
 import { Call, type QualityPreset } from './call';
 import {
-  getLocalMedia,
+  acquireLocalMedia,
   getScreenShare,
   getTrack,
   listDevices,
+  MediaAccessError,
   supportsScreenShare,
   supportsSpeakerSelection,
+  type MediaFailure,
 } from './media';
 import { CALL_ID_RE, type IceServerConfig, type ServerMessage } from '../shared/messages';
 
@@ -26,6 +28,11 @@ const ui = {
   prejoin: el('prejoin'),
   previewVideo: el<HTMLVideoElement>('previewVideo'),
   previewOff: el('previewOff'),
+  previewOffText: el('previewOffText'),
+  mediaError: el('mediaError'),
+  mediaErrorTitle: el('mediaErrorTitle'),
+  mediaErrorText: el('mediaErrorText'),
+  retryMedia: el<HTMLButtonElement>('retryMedia'),
   preMic: el<HTMLButtonElement>('preMic'),
   preCam: el<HTMLButtonElement>('preCam'),
   passRow: el('passRow'),
@@ -158,13 +165,19 @@ function toggleCam(): void {
 function ensureLocalMedia(): Promise<MediaStream> {
   if (localStream) return Promise.resolve(localStream);
   if (!localMediaPromise) {
-    localMediaPromise = getLocalMedia({
+    localMediaPromise = acquireLocalMedia({
       micId: lsGet('mkdk-mic') ?? undefined,
       camId: lsGet('mkdk-cam') ?? undefined,
-    }).then((stream) => {
-      localStream = stream;
-      return stream;
-    });
+    }).then(
+      (acquired) => {
+        localStream = acquired.stream;
+        return acquired.stream;
+      },
+      (err: unknown) => {
+        localMediaPromise = null; // allow a retry to re-prompt
+        throw err;
+      },
+    );
   }
   return localMediaPromise;
 }
@@ -322,19 +335,73 @@ function poke(): void {
 }
 
 // ── Pre-join ─────────────────────────────────────────────────────────────────
+const MEDIA_ERROR_COPY: Record<MediaFailure, [title: string, text: string]> = {
+  denied: [
+    'Access is blocked',
+    'Your browser is blocking the microphone and camera. Click the camera icon in the address bar (or open the site settings), allow access, then try again.',
+  ],
+  none: [
+    'No camera or microphone found',
+    'Connect a camera or a microphone, then try again. A headset or webcam plugged in now will be picked up.',
+  ],
+  'in-use': [
+    'Camera or microphone is busy',
+    'Another app seems to be using your camera or microphone. Close that app, then try again.',
+  ],
+  unknown: [
+    'Camera & microphone unavailable',
+    'Something went wrong while starting your camera and microphone. Try again — or try a different browser.',
+  ],
+};
+
+function setMediaError(reason: MediaFailure | null): void {
+  if (!reason) {
+    ui.mediaError.classList.add('is-hidden');
+    return;
+  }
+  const [title, text] = MEDIA_ERROR_COPY[reason];
+  ui.mediaErrorTitle.textContent = title;
+  ui.mediaErrorText.textContent = text;
+  ui.mediaError.classList.remove('is-hidden');
+}
+
+/** Acquire media for the Pre-join preview; gates Join on having something usable. */
+async function initPreJoinMedia(): Promise<void> {
+  setMediaError(null);
+  ui.joinCall.disabled = true;
+  try {
+    const stream = await ensureLocalMedia();
+    const hasAudio = stream.getAudioTracks().length > 0;
+    const hasVideo = stream.getVideoTracks().length > 0;
+    ui.previewVideo.srcObject = stream;
+    void ui.previewVideo.play().catch(() => {});
+    for (const btn of [ui.preMic, ui.toggleMic]) btn.disabled = !hasAudio;
+    for (const btn of [ui.preCam, ui.toggleCam]) btn.disabled = !hasVideo;
+    syncMicButtons(hasAudio ? !(stream.getAudioTracks()[0]?.enabled ?? true) : true);
+    if (hasVideo) {
+      ui.previewOffText.textContent = 'Camera is off';
+      syncCamButtons(!(stream.getVideoTracks()[0]?.enabled ?? true));
+    } else {
+      // Audio-only fallback: joinable, but make the camera situation explicit.
+      ui.previewOffText.textContent = 'No camera — you can join with your microphone.';
+      ui.previewOff.classList.remove('is-hidden');
+      ui.preCam.setAttribute('aria-pressed', 'true');
+      ui.toggleCam.setAttribute('aria-pressed', 'true');
+    }
+    if (!hasAudio) toast('No microphone found — the other person will not hear you.');
+    ui.joinCall.disabled = false;
+  } catch (err) {
+    setMediaError(err instanceof MediaAccessError ? err.reason : 'unknown');
+  } finally {
+    // Populate pickers regardless — without permission the labels are generic.
+    void populateDeviceSelects();
+  }
+}
+
 async function goPreJoin(callId: string): Promise<void> {
   pendingCallId = callId;
   showScreen('prejoin');
-  try {
-    const stream = await ensureLocalMedia();
-    ui.previewVideo.srcObject = stream;
-    void ui.previewVideo.play().catch(() => {});
-    syncMicButtons(!(stream.getAudioTracks()[0]?.enabled ?? true));
-    syncCamButtons(!(stream.getVideoTracks()[0]?.enabled ?? true));
-    void populateDeviceSelects(); // labels are available once permission is granted
-  } catch {
-    toast('Camera/microphone unavailable — check permissions.');
-  }
+  await initPreJoinMedia();
 }
 
 // ── Call lifecycle ────────────────────────────────────────────────────────────
@@ -372,6 +439,7 @@ function queueSignal(msg: ServerMessage): void {
 }
 
 async function enterCall(callId: string): Promise<void> {
+  if (!localStream) return; // Join is gated on usable media
   showScreen('call');
   ui.stage.classList.remove('has-remote');
   ui.localVideo.srcObject = localStream;
@@ -504,6 +572,10 @@ function resetToLanding(): void {
   ui.statsPanel.classList.add('is-hidden');
   ui.status.setAttribute('aria-expanded', 'false');
   stopStatsPolling();
+  setMediaError(null);
+  ui.joinCall.disabled = false;
+  ui.previewOffText.textContent = 'Camera is off';
+  for (const btn of [ui.preMic, ui.toggleMic, ui.preCam, ui.toggleCam]) btn.disabled = false;
   signalChain = Promise.resolve();
   window.clearTimeout(idleTimer);
 
@@ -553,6 +625,13 @@ ui.createCall.addEventListener('click', () => {
 
 ui.joinCall.addEventListener('click', () => {
   if (pendingCallId) void enterCall(pendingCallId);
+});
+
+ui.retryMedia.addEventListener('click', () => {
+  for (const track of localStream?.getTracks() ?? []) track.stop();
+  localStream = null;
+  localMediaPromise = null;
+  void initPreJoinMedia();
 });
 
 ui.passToggle.addEventListener('click', () => {
