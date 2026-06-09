@@ -1,0 +1,5 @@
+# pnpm 11 reads build-script allow-listing from here (no longer from the "pnpm"
+# field in package.json). esbuild's post-install sets up the platform binary
+# used by Vite and the build:server bundle step.
+allowBuilds:
+  esbuild: true
