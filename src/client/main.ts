@@ -29,6 +29,7 @@ const ui = {
   previewVideo: el<HTMLVideoElement>('previewVideo'),
   previewOff: el('previewOff'),
   previewOffText: el('previewOffText'),
+  retryCamera: el<HTMLButtonElement>('retryCamera'),
   mediaError: el('mediaError'),
   mediaErrorTitle: el('mediaErrorTitle'),
   mediaErrorText: el('mediaErrorText'),
@@ -196,6 +197,18 @@ function fillSelects(
 ): void {
   for (const sel of selects) {
     sel.innerHTML = '';
+    // An empty dropdown is a silent failure — say it and disable the control.
+    if (devices.length === 0) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = `No ${fallbackLabel.toLowerCase()} found`;
+      opt.disabled = true;
+      opt.selected = true;
+      sel.append(opt);
+      sel.disabled = true;
+      continue;
+    }
+    sel.disabled = false;
     devices.forEach((d, i) => {
       const opt = document.createElement('option');
       opt.value = d.deviceId;
@@ -366,7 +379,10 @@ function setMediaError(reason: MediaFailure | null): void {
 }
 
 /** Acquire media for the Pre-join preview; gates Join on having something usable. */
+let mediaInitInFlight = false;
 async function initPreJoinMedia(): Promise<void> {
+  if (mediaInitInFlight) return;
+  mediaInitInFlight = true;
   setMediaError(null);
   ui.joinCall.disabled = true;
   try {
@@ -377,6 +393,7 @@ async function initPreJoinMedia(): Promise<void> {
     void ui.previewVideo.play().catch(() => {});
     for (const btn of [ui.preMic, ui.toggleMic]) btn.disabled = !hasAudio;
     for (const btn of [ui.preCam, ui.toggleCam]) btn.disabled = !hasVideo;
+    ui.retryCamera.classList.toggle('is-hidden', hasVideo);
     syncMicButtons(hasAudio ? !(stream.getAudioTracks()[0]?.enabled ?? true) : true);
     if (hasVideo) {
       ui.previewOffText.textContent = 'Camera is off';
@@ -393,9 +410,56 @@ async function initPreJoinMedia(): Promise<void> {
   } catch (err) {
     setMediaError(err instanceof MediaAccessError ? err.reason : 'unknown');
   } finally {
+    mediaInitInFlight = false;
     // Populate pickers regardless — without permission the labels are generic.
     void populateDeviceSelects();
   }
+}
+
+/** Stop whatever we hold and re-run detection (Try again / auto-recovery). */
+function retryMedia(): void {
+  if (mediaInitInFlight) return;
+  for (const track of localStream?.getTracks() ?? []) track.stop();
+  localStream = null;
+  localMediaPromise = null;
+  void initPreJoinMedia();
+}
+
+/** Media is missing something a recovery attempt could fix. */
+function mediaDegraded(): boolean {
+  return (
+    !localStream ||
+    localStream.getVideoTracks().length === 0 ||
+    localStream.getAudioTracks().length === 0
+  );
+}
+
+// Auto-recovery: while Pre-join shows a degraded state, re-detect when a device
+// appears (camera plugged in), a permission is flipped, or the window regains
+// focus after the user visited the browser's settings.
+let recoverThrottle = 0;
+function maybeRecoverMedia(): void {
+  const prejoinVisible = !ui.prejoin.classList.contains('is-hidden');
+  if (!prejoinVisible || !mediaDegraded()) return;
+  const now = Date.now();
+  if (now - recoverThrottle < 1000) return;
+  recoverThrottle = now;
+  retryMedia();
+}
+navigator.mediaDevices?.addEventListener?.('devicechange', maybeRecoverMedia);
+window.addEventListener('focus', maybeRecoverMedia);
+for (const name of ['camera', 'microphone'] as const) {
+  // Permissions API change events — exact signal for the permission toggles.
+  navigator.permissions
+    ?.query({ name: name as PermissionName })
+    .then((status) => {
+      status.addEventListener('change', () => {
+        if (status.state === 'granted') maybeRecoverMedia();
+      });
+    })
+    .catch(() => {
+      /* not queryable in this browser */
+    });
 }
 
 async function goPreJoin(callId: string): Promise<void> {
@@ -575,6 +639,7 @@ function resetToLanding(): void {
   setMediaError(null);
   ui.joinCall.disabled = false;
   ui.previewOffText.textContent = 'Camera is off';
+  ui.retryCamera.classList.add('is-hidden');
   for (const btn of [ui.preMic, ui.toggleMic, ui.preCam, ui.toggleCam]) btn.disabled = false;
   signalChain = Promise.resolve();
   window.clearTimeout(idleTimer);
@@ -627,12 +692,8 @@ ui.joinCall.addEventListener('click', () => {
   if (pendingCallId) void enterCall(pendingCallId);
 });
 
-ui.retryMedia.addEventListener('click', () => {
-  for (const track of localStream?.getTracks() ?? []) track.stop();
-  localStream = null;
-  localMediaPromise = null;
-  void initPreJoinMedia();
-});
+ui.retryMedia.addEventListener('click', retryMedia);
+ui.retryCamera.addEventListener('click', retryMedia);
 
 ui.passToggle.addEventListener('click', () => {
   const show = ui.passInput.type === 'password';

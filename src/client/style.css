@@ -430,6 +430,10 @@ h2 {
   font-family: inherit;
   font-size: 13px;
 }
+.device-select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
 .quality-seg {
   display: inline-flex;
   border: 1px solid var(--border-strong);

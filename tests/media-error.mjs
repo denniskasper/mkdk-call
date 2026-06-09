@@ -87,6 +87,71 @@ try {
   const title2 = (await page2.textContent('#mediaErrorTitle')) ?? '';
   check(/no camera or microphone/i.test(title2), `missing-device error has its own copy (got: "${title2.trim()}")`);
   await ctx2.close();
+
+  // ── Scenario 3: mic works, camera missing → audio-only + auto-recovery ──
+  const ctx3 = await browser.newContext({ permissions: ['camera', 'microphone'] });
+  await ctx3.addInitScript(`
+    window.__noVideo = true;
+    const orig = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    navigator.mediaDevices.getUserMedia = (c) => {
+      if (window.__noVideo && c && c.video) {
+        return c.audio ? orig({ audio: c.audio }) : Promise.reject(new DOMException('x', 'NotFoundError'));
+      }
+      return orig(c);
+    };
+    const origEnum = navigator.mediaDevices.enumerateDevices.bind(navigator.mediaDevices);
+    navigator.mediaDevices.enumerateDevices = async () => {
+      const all = await origEnum();
+      return window.__noVideo ? all.filter((d) => d.kind !== 'videoinput') : all;
+    };
+  `);
+  const page3 = await ctx3.newPage();
+  await page3.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
+  await page3.click('#createCall');
+  await page3.waitForSelector('#prejoin:not(.is-hidden)', { timeout: 10000 });
+  await page3.waitForFunction(
+    () => /no camera/i.test(document.getElementById('previewOffText')?.textContent ?? ''),
+    null,
+    { timeout: 10000 },
+  );
+  check(true, 'missing camera degrades to an explicit audio-only state');
+  check(!(await page3.isDisabled('#joinCall')), 'audio-only join stays possible');
+  await page3.waitForSelector('#retryCamera:not(.is-hidden)', { timeout: 5000 });
+  check(true, 'audio-only state offers its own Try again');
+  await page3.waitForFunction(
+    () => {
+      const sel = document.querySelector('#prejoin .cam-select');
+      return sel?.disabled && /no camera found/i.test(sel.options[0]?.textContent ?? '');
+    },
+    null,
+    { timeout: 5000 },
+  );
+  check(true, 'empty camera dropdown says "No camera found" instead of staying blank');
+
+  // Plug the camera in: devicechange should recover automatically — no reload.
+  await page3.evaluate(() => {
+    window.__noVideo = false;
+    navigator.mediaDevices.dispatchEvent(new Event('devicechange'));
+  });
+  await page3.waitForFunction(
+    () => {
+      const v = document.getElementById('previewVideo');
+      return !!v && v.videoWidth > 0;
+    },
+    null,
+    { timeout: 10000 },
+  );
+  check(true, 'plugging a camera in recovers the preview automatically (devicechange)');
+  await page3.waitForFunction(
+    () => {
+      const sel = document.querySelector('#prejoin .cam-select');
+      return !!sel && !sel.disabled && sel.options.length > 0;
+    },
+    null,
+    { timeout: 5000 },
+  );
+  check(true, 'camera dropdown lists the new device after recovery');
+  await ctx3.close();
 } catch (e) {
   console.log('  ✗ FAIL —', e.message);
   failures++;
