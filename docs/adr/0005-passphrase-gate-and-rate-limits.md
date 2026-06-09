@@ -14,6 +14,11 @@ rate per connection, frame size, Passphrase attempts per connection).
 
 - The Passphrase is set via env (`APP_PASSPHRASE`); **unset = gate disabled**, so
   the change deploys safely with no behavior change until the env is set.
+  > **Amendment (same day):** in **production** (`NODE_ENV=production`) the
+  > server now refuses to start when `APP_PASSPHRASE`, `TURN_SECRET`, or
+  > `TURN_URLS` is missing — a green deploy must mean a fully configured app
+  > (the first real deploy went green while silently ungated). "Unset = open"
+  > remains a dev/test affordance only.
 - Comparison is constant-time over hashes; failures do not close the socket
   (retry-friendly) but are capped per connection.
 - The client remembers the Passphrase in `localStorage` after one success, and

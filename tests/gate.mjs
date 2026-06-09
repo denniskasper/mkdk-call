@@ -128,6 +128,24 @@ try {
   a.ws.close();
   c1.ws.close();
   c2.ws.close();
+
+  // 5. Production boot guard: missing required env → the server refuses to start.
+  const prodEnv = { ...process.env, NODE_ENV: 'production', SIGNALING_PORT: '8125' };
+  delete prodEnv.TURN_SECRET;
+  delete prodEnv.TURN_URLS;
+  delete prodEnv.APP_PASSPHRASE;
+  const boot = spawn('./node_modules/.bin/tsx', ['src/server/index.ts'], {
+    env: prodEnv,
+    stdio: ['ignore', 'ignore', 'pipe'],
+  });
+  let bootErr = '';
+  boot.stderr.on('data', (d) => (bootErr += d.toString()));
+  const bootCode = await Promise.race([
+    new Promise((resolve) => boot.on('exit', (code) => resolve(code))),
+    new Promise((_, rej) => setTimeout(() => rej(new Error('prod boot guard did not exit')), 8000)),
+  ]);
+  check(bootCode === 1, 'production refuses to start without required env (exit 1)');
+  check(/missing required env/.test(bootErr), 'boot failure names the missing variables');
 } catch (e) {
   console.error('  ✗ FAIL —', e.message);
   failures++;

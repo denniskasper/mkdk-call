@@ -9,6 +9,20 @@ import { createTurnIceServers } from './turn';
 import { CALL_ID_RE, RELAY_TYPES, type ServerMessage } from '../shared/messages';
 
 const PORT = Number(process.env.SIGNALING_PORT ?? process.env.PORT ?? 8080);
+
+// Fail fast in production: a green deploy must mean a fully configured app.
+// Missing TURN env silently breaks the relay path; a missing passphrase
+// silently leaves the deployment open (ADR-0005 amendment). Dev and tests run
+// without NODE_ENV=production and are unaffected.
+if (process.env.NODE_ENV === 'production') {
+  const missing = ['TURN_SECRET', 'TURN_URLS', 'APP_PASSPHRASE'].filter((k) => !process.env[k]);
+  if (missing.length > 0) {
+    console.error(
+      `[mkdk-call] refusing to start: missing required env in production: ${missing.join(', ')}`,
+    );
+    process.exit(1);
+  }
+}
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // In production the built client lives next to the bundled server (dist/client).

@@ -98,9 +98,13 @@ New **Application** → **GitHub** → repo `denniskasper/mkdk-call`, branch `ma
   TURN_URLS=turn:turn.denniskasper.dev:3478?transport=udp
   STUN_URLS=stun:turn.denniskasper.dev:3478
   SIGNALING_PORT=8080
-  # optional access gate (ADR-0005) — unset = open:
+  # access gate (ADR-0005) — REQUIRED in production:
   APP_PASSPHRASE=<a high-entropy shared phrase>
   ```
+
+  > The server **refuses to start** in production if `TURN_SECRET`, `TURN_URLS`,
+  > or `APP_PASSPHRASE` is missing — the deploy goes red instead of silently
+  > shipping an unrelayed/ungated app (ADR-0005 amendment).
 
 Deploy. WebSockets (`/ws`) pass through Traefik with no extra config. With
 **Trigger Type = On Push**, future pushes to `main` auto-redeploy.
