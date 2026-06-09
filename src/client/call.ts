@@ -217,4 +217,65 @@ export class Call {
     }
     this.pc.close();
   }
+
+  /**
+   * Safety number (threat model B): a short code derived from BOTH DTLS
+   * certificate fingerprints. Each Peer hashes the sorted pair, so an honest
+   * call shows the same code on both screens, while a signaling-server MITM
+   * (terminating two different DTLS sessions) produces two different codes.
+   * Humans compare verbally — that comparison is the detection.
+   */
+  async safetyCode(): Promise<SafetyCode | null> {
+    let localFp: string | undefined;
+    let remoteFp: string | undefined;
+    try {
+      const stats = await this.pc.getStats();
+      // Prefer the certificates the DTLS transport actually negotiated.
+      stats.forEach((r: { type?: string; localCertificateId?: string; remoteCertificateId?: string }) => {
+        if (r.type === 'transport' && r.localCertificateId && r.remoteCertificateId) {
+          localFp ??= (stats.get(r.localCertificateId) as { fingerprint?: string })?.fingerprint;
+          remoteFp ??= (stats.get(r.remoteCertificateId) as { fingerprint?: string })?.fingerprint;
+        }
+      });
+    } catch {
+      /* fall back to SDP below */
+    }
+    localFp ??= sdpFingerprint(this.pc.localDescription?.sdp);
+    remoteFp ??= sdpFingerprint(this.pc.remoteDescription?.sdp);
+    if (!localFp || !remoteFp) return null;
+
+    const canon = [localFp, remoteFp]
+      .map((f) => f.replace(/[^0-9a-fA-F]/g, '').toUpperCase())
+      .sort()
+      .join('|');
+    const digest = new Uint8Array(
+      await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canon)),
+    );
+    const emoji = Array.from(digest.slice(0, 6), (b) => SAFETY_EMOJI[b & 63]).join(' ');
+    let n = 0n;
+    for (const b of digest.slice(6, 12)) n = (n << 8n) | BigInt(b);
+    const digits = (n % 1000000000000n).toString().padStart(12, '0');
+    return { emoji, digits: `${digits.slice(0, 4)} ${digits.slice(4, 8)} ${digits.slice(8)}` };
+  }
 }
+
+export interface SafetyCode {
+  emoji: string;
+  digits: string;
+}
+
+function sdpFingerprint(sdp: string | undefined): string | undefined {
+  return sdp?.match(/^a=fingerprint:\S+\s+(\S+)/m)?.[1];
+}
+
+/** 64 visually distinct emoji (6 bits each) for the verbal comparison. */
+const SAFETY_EMOJI = [
+  '🐶', '🐱', '🦊', '🐻', '🐼', '🦁', '🐯', '🐮',
+  '🐷', '🐸', '🐵', '🐔', '🐧', '🦆', '🦉', '🐴',
+  '🦄', '🐝', '🦋', '🐢', '🐙', '🦀', '🐠', '🐳',
+  '🌵', '🌳', '🍀', '🌻', '🌹', '🍄', '🌍', '🌙',
+  '⭐', '⚡', '🔥', '🌈', '❄️', '☂️', '🍎', '🍌',
+  '🍇', '🍓', '🍒', '🥕', '🌽', '🍕', '🎂', '☕',
+  '⚽', '🏀', '🎲', '🎸', '🎺', '🥁', '🚗', '🚲',
+  '✈️', '🚀', '⚓', '🔑', '🔔', '🎁', '📌', '✂️',
+];

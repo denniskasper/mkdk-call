@@ -1,7 +1,7 @@
 import './style.css';
 
 import { Signaling } from './signaling';
-import { Call, type QualityPreset } from './call';
+import { Call, type QualityPreset, type SafetyCode } from './call';
 import {
   acquireLocalMedia,
   getScreenShare,
@@ -54,6 +54,13 @@ const ui = {
   shareScreen: el<HTMLButtonElement>('shareScreen'),
   settingsBtn: el<HTMLButtonElement>('settingsBtn'),
   settingsPanel: el('settingsPanel'),
+  verifyChip: el<HTMLButtonElement>('verifyChip'),
+  verifyChipText: el('verifyChipText'),
+  verifyOverlay: el('verifyOverlay'),
+  verifyEmoji: el('verifyEmoji'),
+  verifyDigits: el('verifyDigits'),
+  verifyMatch: el<HTMLButtonElement>('verifyMatch'),
+  verifyClose: el<HTMLButtonElement>('verifyClose'),
   statsPanel: el('statsPanel'),
   statBitrate: el('statBitrate'),
   statData: el('statData'),
@@ -93,6 +100,7 @@ let attemptedPassphrase: string | undefined;
 let screenStream: MediaStream | null = null;
 let cameraTrack: MediaStreamTrack | null = null;
 let idleTimer: number | undefined;
+let safety: SafetyCode | null = null;
 
 // Debug flag (?relay): force ICE through TURN to validate the relay path.
 const FORCE_RELAY = new URLSearchParams(location.search).has('relay');
@@ -484,7 +492,13 @@ function startPeerConnection(): void {
     onConnectionState: (state) => {
       setStatus(state);
       // Encodings exist only after negotiation — (re)apply the preset here.
-      if (state === 'connected') void call?.applyQualityPreset(currentQuality());
+      if (state === 'connected') {
+        void call?.applyQualityPreset(currentQuality());
+        void call?.safetyCode().then((code) => {
+          safety = code;
+          if (code) ui.verifyChip.classList.remove('is-hidden');
+        });
+      }
     },
   });
   // Page-local handle for the force-relay check and the e2e tests.
@@ -581,6 +595,7 @@ function handleServerMessage(msg: ServerMessage): void {
     case 'peer-left':
       call?.close();
       call = null;
+      resetVerify(); // a new peer means a new DTLS session — new code
       ui.remoteVideo.srcObject = null;
       ui.stage.classList.remove('has-remote');
       setStatus('new');
@@ -636,6 +651,7 @@ function resetToLanding(): void {
   ui.statsPanel.classList.add('is-hidden');
   ui.status.setAttribute('aria-expanded', 'false');
   stopStatsPolling();
+  resetVerify();
   setMediaError(null);
   ui.joinCall.disabled = false;
   ui.previewOffText.textContent = 'Camera is off';
@@ -721,6 +737,28 @@ ui.settingsBtn.addEventListener('click', () => {
   ui.settingsPanel.classList.toggle('is-hidden', !open);
   ui.settingsBtn.setAttribute('aria-expanded', String(open));
   if (open) void populateDeviceSelects();
+});
+
+// ── Safety-number verification (threat model B) ─────────────────────────────
+function resetVerify(): void {
+  safety = null;
+  ui.verifyChip.classList.add('is-hidden');
+  delete ui.verifyChip.dataset.verified;
+  ui.verifyChipText.textContent = 'Verify';
+  ui.verifyOverlay.classList.add('is-hidden');
+}
+
+ui.verifyChip.addEventListener('click', () => {
+  if (!safety) return;
+  ui.verifyEmoji.textContent = safety.emoji;
+  ui.verifyDigits.textContent = safety.digits;
+  ui.verifyOverlay.classList.remove('is-hidden');
+});
+ui.verifyClose.addEventListener('click', () => ui.verifyOverlay.classList.add('is-hidden'));
+ui.verifyMatch.addEventListener('click', () => {
+  ui.verifyChip.dataset.verified = 'true';
+  ui.verifyChipText.textContent = 'Verified';
+  ui.verifyOverlay.classList.add('is-hidden');
 });
 
 // ── Stats panel (backlog #5): tap the status pill ───────────────────────────

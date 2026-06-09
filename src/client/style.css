@@ -703,6 +703,73 @@ h2 {
   display: block;
 }
 
+/* Safety-number verification */
+.verify-chip {
+  position: absolute;
+  top: clamp(12px, 2vw, 20px);
+  right: clamp(12px, 2vw, 20px);
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: none;
+  border-radius: 980px;
+  background: var(--frost);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: var(--on-stage);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: opacity 0.4s var(--ease), background 0.18s var(--ease);
+}
+.verify-chip:hover {
+  background: var(--frost-hover);
+}
+.verify-chip .icon {
+  width: 15px;
+  height: 15px;
+}
+.verify-chip[data-verified='true'] .icon {
+  color: var(--ok);
+}
+.stage.idle .verify-chip {
+  opacity: 0;
+}
+.verify-emoji {
+  font-size: 34px;
+  letter-spacing: 0.18em;
+  margin: 18px 0 8px;
+}
+.verify-digits {
+  font-variant-numeric: tabular-nums;
+  font-size: 16px;
+  color: var(--on-stage-muted);
+  margin-bottom: 22px;
+}
+.verify-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+.verify-confirm {
+  background: #ffffff;
+  color: #0b0b0c;
+}
+.verify-confirm:hover {
+  background: #e6e6e8;
+}
+.verify-actions .btn-secondary {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--on-stage);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+.verify-actions .btn-secondary:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
 /* Floating controls */
 .controls {
   position: absolute;

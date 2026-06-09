@@ -199,6 +199,31 @@
             </svg>
           </button>
 
+          <!-- Safety number (threat model B) -->
+          <button id="verifyChip" class="verify-chip is-hidden" type="button" aria-haspopup="dialog">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 3l7 2.8v5.4c0 4.4-2.9 7.4-7 9-4.1-1.6-7-4.6-7-9V5.8Z" />
+              <path d="M9 11.8l2.1 2.1L15.3 9.7" />
+            </svg>
+            <span id="verifyChipText">Verify</span>
+          </button>
+
+          <div id="verifyOverlay" class="overlay is-hidden" role="dialog" aria-modal="true" aria-labelledby="verifyTitle">
+            <div class="overlay-card">
+              <h2 id="verifyTitle">Verify this call</h2>
+              <p>
+                Read these aloud to each other. If both screens show the same code, no one is
+                between you. The code changes with every call.
+              </p>
+              <div id="verifyEmoji" class="verify-emoji" aria-label="Verification emoji"></div>
+              <div id="verifyDigits" class="verify-digits" aria-label="Verification digits"></div>
+              <div class="verify-actions">
+                <button id="verifyMatch" class="btn verify-confirm" type="button">They match</button>
+                <button id="verifyClose" class="btn btn-secondary" type="button">Close</button>
+              </div>
+            </div>
+          </div>
+
           <!-- Connection stats (tap the status pill) -->
           <div id="statsPanel" class="stats-panel is-hidden">
             <div class="stats-row"><span>Bitrate</span><span id="statBitrate">—</span></div>
