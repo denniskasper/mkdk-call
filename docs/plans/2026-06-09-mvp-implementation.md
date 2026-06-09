@@ -11,6 +11,9 @@ architecture decisions. This plan turns those decisions into a concrete build.
 ## 1. Stack & repo layout
 
 - **Language:** TypeScript end-to-end.
+- **Package manager:** **pnpm** — pinned via the `packageManager` field in
+  `package.json` and activated with Corepack, for reproducible installs locally,
+  in CI, and in the Docker build.
 - **Frontend:** vanilla TS (no framework), bundled with **Vite**. WebRTC via the
   native browser APIs (`RTCPeerConnection`, `getUserMedia`, `getDisplayMedia`).
 - **Signaling server:** Node.js + **`ws`**. In production the *same* Node process
@@ -73,6 +76,12 @@ The server is a dumb relay between the two Peers in a room — it never inspects
 join is `polite: false`, the second `polite: true`. This cleanly handles glare and
 — importantly — **renegotiation when screen-share toggles** a track mid-call.
 
+> **As built:** offers and answers travel in a single `description` message
+> (`{ description }`, distinguished by `description.type`); ICE in `candidate`
+> messages. The server relays both verbatim. When the room fills to two, the
+> server sends `peer-joined` to **both** Peers to kick off negotiation. The
+> contract lives in `src/shared/messages.ts`.
+
 **Keepalive:** WS ping/pong every ~25 s so the connection survives the whole call
 (needed for ICE restart + screen-share renegotiation), independent of any proxy
 idle timeout.
@@ -88,7 +97,7 @@ no TLS, no STUN/TURN, no deployment (see §4).
 `package.json`, `tsconfig`, Vite, `ws`, lint/format. Dev scripts: `dev:server`
 (tsx watch on the Node ws server, :8080) and `dev:client` (Vite, :5173, proxying
 `/ws` → :8080).
-**Done when:** `npm run dev` serves a blank page and an empty WS connects.
+**Done when:** `pnpm dev` serves a blank page and an empty WS connects.
 
 ### Phase 1 — Signaling server
 `rooms.ts`: map `callId → Set<Peer>`, enforce the 2-Peer cap (`full`), relay
@@ -150,7 +159,7 @@ two WebRTC peers on the same machine connect directly over host/loopback ICE
 candidates, so you **don't need STUN or TURN** to get a real call working locally.
 
 ### Tier 1 — Single machine, two tabs (your primary dev loop)
-1. `npm run dev` → open `http://localhost:5173`.
+1. `pnpm dev` → open `http://localhost:5173`.
 2. "Create a call", copy the link, open it in a **second tab** (or a second browser
    / an incognito window — each gets its own media).
 3. You have a live 1:1 call between the two tabs. Covers Phases 1–4 end to end.
