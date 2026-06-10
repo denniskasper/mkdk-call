@@ -5,6 +5,22 @@ Notable changes per version. Format follows
 [Semantic Versioning](https://semver.org/). `package.json` is the source of
 truth for the current version; releases are tagged `vX.Y.Z`.
 
+## [0.2.0] — 2026-06-10
+
+### Added
+
+- **Installable PWA** (backlog #8): web app manifest (standalone window,
+  `mkdk·call` name, brand icon set including maskable and apple-touch icons)
+  plus a minimal service worker that deliberately caches **nothing** —
+  installability without stale clients. Icons are rendered from the brand SVG
+  by `scripts/make-icons.mjs`.
+
+### Changed
+
+- Ring notifications now go through the service worker where one is available:
+  they now work on Android Chrome (previously skipped silently), and tapping a
+  notification refocuses the call window even from the worker.
+
 ## [0.1.0] — 2026-06-10
 
 First versioned release: the MVP plus the post-MVP hardening and call-comfort
@@ -42,4 +58,5 @@ work (backlog items 1–7).
 - Web Push cold-start ringing (backlog #9) — would break the stateless no-DB
   design and leak who/when metadata to third-party push infrastructure.
 
+[0.2.0]: https://github.com/denniskasper/mkdk-call/releases/tag/v0.2.0
 [0.1.0]: https://github.com/denniskasper/mkdk-call/releases/tag/v0.1.0

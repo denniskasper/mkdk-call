@@ -13,7 +13,7 @@ Items move out of here into plans/ADRs when picked up.
 | 5 | Stats panel on the status pill | M | no | **shipped** |
 | 6 | Video quality presets (Auto / Saver / HD) | S–M | no | **shipped** |
 | 7 | Open-tab ring on peer-joined | S | no | **shipped** |
-| 8 | PWA / installable | S+ | no | open |
+| 8 | PWA / installable | S+ | no | **shipped** |
 | 9 | Web Push "ringing" (cold notify) | L | yes | **rejected** 2026-06-10 — see below |
 
 ## Notes per item

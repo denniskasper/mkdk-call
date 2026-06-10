@@ -60,20 +60,37 @@ function chime(): void {
   }
 }
 
+const NOTIFY_TAG = 'mkdk-call-ring';
+const NOTIFY_TITLE = 'The other person joined';
+const NOTIFY_OPTS = {
+  body: 'Your call is starting — click to return to it.',
+  icon: '/icons/icon-192.png',
+  tag: NOTIFY_TAG,
+};
+
 function notify(): void {
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  if (!navigator.serviceWorker) {
+    notifyDirect();
+    return;
+  }
+  // Prefer the service worker (backlog #8): Android Chrome only allows
+  // notifications through one, and sw.js refocuses the window on click.
+  navigator.serviceWorker
+    .getRegistration()
+    .then((reg) => (reg ? reg.showNotification(NOTIFY_TITLE, NOTIFY_OPTS) : notifyDirect()))
+    .catch(() => notifyDirect());
+}
+
+function notifyDirect(): void {
   try {
-    notification = new Notification('The other person joined', {
-      body: 'Your call is starting — click to return to it.',
-      icon: '/favicon.svg',
-      tag: 'mkdk-call-ring',
-    });
+    notification = new Notification(NOTIFY_TITLE, NOTIFY_OPTS);
     notification.addEventListener('click', () => {
       window.focus();
       stopRing();
     });
   } catch {
-    /* Android Chrome requires a service worker for this — PWA is backlog #8 */
+    /* no construction outside a worker on this platform — chime + flash only */
   }
 }
 
@@ -109,6 +126,11 @@ export function stopRing(): void {
   stopTitleFlash();
   notification?.close();
   notification = null;
+  void navigator.serviceWorker
+    ?.getRegistration()
+    .then((reg) => reg?.getNotifications({ tag: NOTIFY_TAG }))
+    .then((ns) => ns?.forEach((n) => n.close()))
+    .catch(() => {});
 }
 
 // The user returning to the tab is what the flash and notification ask for.

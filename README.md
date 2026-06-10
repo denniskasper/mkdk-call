@@ -13,10 +13,11 @@ media path**. The only server roles are a thin signaling service and a TURN rela
 
 ## Status
 
-MVP shipped and deployed to production (2026-06-09). Post-MVP items 1–7 have
+MVP shipped and deployed to production (2026-06-09). Post-MVP items 1–8 have
 landed since: passphrase gate, signaling rate limits, Safety Numbers, device
-pickers, stats panel, quality presets, and the open-tab Ring. See
-[`docs/backlog.md`](./docs/backlog.md) for what is open, shipped, and rejected.
+pickers, stats panel, quality presets, the open-tab Ring, and an installable
+PWA. See [`docs/backlog.md`](./docs/backlog.md) for what is open, shipped, and
+rejected.
 
 ## Versioning
 
@@ -48,6 +49,8 @@ is a secure context, and two tabs connect over host candidates).
   glare and screen-share renegotiation); `signaling.ts` is the WS client;
   `media.ts` wraps getUserMedia/getDisplayMedia; `ring.ts` is the open-tab
   Ring (chime + notification + title flash when the other Peer joins).
+  Installable PWA: `public/manifest.webmanifest` + a deliberately cache-free
+  `public/sw.js` (icons rendered by `scripts/make-icons.mjs`).
 - **Server** (`src/server/`): Node + `ws`. A dumb relay — pairs the two Peers in a
   room (`rooms.ts`), enforces the 2-Peer cap, and mints time-limited coturn
   credentials (`turn.ts`). In production it also serves the built client.
@@ -66,6 +69,7 @@ pnpm test:features   # device pickers, quality presets, stats panel
 pnpm test:media      # media-failure guidance + auto-recovery
 pnpm test:safety     # Safety Number derivation + verification
 pnpm test:ring       # open-tab Ring on peer-joined
+pnpm test:pwa        # manifest contract, icons, no-cache service worker
 pnpm test:relay      # force-relay through coturn (needs Docker)
 ```
 

@@ -11,6 +11,16 @@ export default tseslint.config(
     },
   },
   {
+    // Service worker: classic script with worker globals, no module system.
+    files: ['public/sw.js'],
+    languageOptions: {
+      globals: {
+        self: 'readonly',
+        fetch: 'readonly',
+      },
+    },
+  },
+  {
     // Node test/dev scripts that also embed browser code in page.evaluate().
     files: ['tests/**/*.mjs', 'scripts/**/*.{mjs,js}'],
     languageOptions: {
@@ -25,6 +35,7 @@ export default tseslint.config(
         document: 'readonly',
         location: 'readonly',
         navigator: 'readonly',
+        caches: 'readonly',
         MediaStream: 'readonly',
         Event: 'readonly',
         DOMException: 'readonly',

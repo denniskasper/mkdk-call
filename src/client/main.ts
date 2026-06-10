@@ -904,6 +904,15 @@ function parseCallLink(): { callId: string; passphrase: string | null } | null {
   return { callId: id, passphrase: p ? decodeURIComponent(p.slice(2)) : null };
 }
 
+// ── PWA (backlog #8) ─────────────────────────────────────────────────────────
+// The worker caches nothing (see public/sw.js); the app works identically
+// without it — registration failing is not an error worth surfacing.
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}
+
 // ── Routing ─────────────────────────────────────────────────────────────────────
 const initialLink = parseCallLink();
 if (initialLink) {
