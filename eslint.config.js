@@ -36,6 +36,7 @@ export default tseslint.config(
         location: 'readonly',
         navigator: 'readonly',
         caches: 'readonly',
+        localStorage: 'readonly',
         MediaStream: 'readonly',
         Event: 'readonly',
         DOMException: 'readonly',

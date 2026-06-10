@@ -1,6 +1,6 @@
 {
   "name": "mkdk-call",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@11.5.2",
@@ -28,8 +28,9 @@
     "test:safety": "node tests/safety.mjs",
     "test:ring": "node tests/ring.mjs",
     "test:pwa": "node tests/pwa.mjs",
+    "test:link": "node tests/link.mjs",
     "test:relay": "bash scripts/relay-check.sh",
-    "test": "pnpm typecheck && pnpm test:signaling && pnpm test:gate && pnpm test:e2e && pnpm test:controls && pnpm test:prejoin && pnpm test:features && pnpm test:media && pnpm test:safety && pnpm test:ring && pnpm test:pwa"
+    "test": "pnpm typecheck && pnpm test:signaling && pnpm test:gate && pnpm test:e2e && pnpm test:controls && pnpm test:prejoin && pnpm test:features && pnpm test:media && pnpm test:safety && pnpm test:ring && pnpm test:pwa && pnpm test:link"
   },
   "dependencies": {
     "ws": "^8.18.0"

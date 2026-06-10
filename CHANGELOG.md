@@ -5,6 +5,16 @@ Notable changes per version. Format follows
 [Semantic Versioning](https://semver.org/). `package.json` is the source of
 truth for the current version; releases are tagged `vX.Y.Z`.
 
+## [0.2.1] — 2026-06-10
+
+### Fixed
+
+- The Call Link now carries the Passphrase from the moment a call is created:
+  copying the URL from the address bar in Pre-join (before Join appended
+  `&p=`) used to produce a link that prompted the invited Peer for the
+  Passphrase. The Passphrase is also percent-encoded strictly (`!'()*`
+  included) so messenger linkification can't cut the tappable link short of it.
+
 ## [0.2.0] — 2026-06-10
 
 ### Added
@@ -58,5 +68,6 @@ work (backlog items 1–7).
 - Web Push cold-start ringing (backlog #9) — would break the stateless no-DB
   design and leak who/when metadata to third-party push infrastructure.
 
+[0.2.1]: https://github.com/denniskasper/mkdk-call/releases/tag/v0.2.1
 [0.2.0]: https://github.com/denniskasper/mkdk-call/releases/tag/v0.2.0
 [0.1.0]: https://github.com/denniskasper/mkdk-call/releases/tag/v0.1.0

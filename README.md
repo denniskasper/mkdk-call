@@ -70,6 +70,7 @@ pnpm test:media      # media-failure guidance + auto-recovery
 pnpm test:safety     # Safety Number derivation + verification
 pnpm test:ring       # open-tab Ring on peer-joined
 pnpm test:pwa        # manifest contract, icons, no-cache service worker
+pnpm test:link       # Call Link carries the Passphrase, linkification-safe
 pnpm test:relay      # force-relay through coturn (needs Docker)
 ```
 

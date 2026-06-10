@@ -589,7 +589,7 @@ function handleServerMessage(msg: ServerMessage): void {
           history.replaceState(
             null,
             '',
-            `${location.pathname}${location.search}#${pendingCallId}&p=${encodeURIComponent(attemptedPassphrase)}`,
+            `${location.pathname}${location.search}${callHash(pendingCallId, attemptedPassphrase)}`,
           );
         }
       }
@@ -719,7 +719,10 @@ async function stopScreenShare(): Promise<void> {
 // ── Wire up ───────────────────────────────────────────────────────────────────
 ui.createCall.addEventListener('click', () => {
   const callId = generateCallId();
-  history.replaceState(null, '', `#${callId}`);
+  // Mint the link complete: a Passphrase this device already knows goes into
+  // the URL right away, so copying from the address bar in Pre-join (before
+  // Join appends it) also yields a working link.
+  history.replaceState(null, '', callHash(callId, lsGet('mkdk-pass')));
   void goPreJoin(callId);
 });
 
@@ -894,6 +897,23 @@ function generateCallId(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
   return `k-${hex}`; // ~128-bit, URL-safe, matches CALL_ID_RE
+}
+
+/**
+ * Percent-encode a Passphrase for the Call Link, strictly: encodeURIComponent
+ * leaves !'()* raw, and messenger linkifiers cut URLs at exactly those
+ * characters — the tappable link then loses its Passphrase in transit.
+ */
+function encodePassphrase(p: string): string {
+  return encodeURIComponent(p).replace(
+    /[!'()*]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+}
+
+/** Build the Call Link hash: `#<callId>`, plus `&p=<passphrase>` when known. */
+function callHash(callId: string, passphrase?: string | null): string {
+  return passphrase ? `#${callId}&p=${encodePassphrase(passphrase)}` : `#${callId}`;
 }
 
 /** Call Link hash: `#<callId>` optionally followed by `&p=<passphrase>`. */
