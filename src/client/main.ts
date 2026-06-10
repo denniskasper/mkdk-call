@@ -12,6 +12,7 @@ import {
   supportsSpeakerSelection,
   type MediaFailure,
 } from './media';
+import { primeRing, ringPeerJoined, stopRing } from './ring';
 import { CALL_ID_RE, type IceServerConfig, type ServerMessage } from '../shared/messages';
 
 function el<T extends HTMLElement>(id: string): T {
@@ -101,6 +102,8 @@ let screenStream: MediaStream | null = null;
 let cameraTrack: MediaStreamTrack | null = null;
 let idleTimer: number | undefined;
 let safety: SafetyCode | null = null;
+// When this Peer entered Waiting — gates the open-tab ring (backlog #7).
+let waitingSince = 0;
 
 // Debug flag (?relay): force ICE through TURN to validate the relay path.
 const FORCE_RELAY = new URLSearchParams(location.search).has('relay');
@@ -588,19 +591,28 @@ function handleServerMessage(msg: ServerMessage): void {
       }
       ui.callLink.value = location.href;
       ui.waiting.classList.remove('is-hidden');
+      waitingSince = Date.now();
       break;
     case 'peer-joined':
+      // Ring only a Peer who was genuinely Waiting. A Peer joining an occupied
+      // room also gets 'peer-joined', but within the same server tick as
+      // 'joined' — the grace period filters that case without a server change.
+      if (!ui.waiting.classList.contains('is-hidden') && Date.now() - waitingSince > 1000) {
+        ringPeerJoined();
+      }
       ui.waiting.classList.add('is-hidden');
       startPeerConnection();
       break;
     case 'peer-left':
       call?.close();
       call = null;
+      stopRing(); // a still-flashing "joined" alert is stale now
       resetVerify(); // a new peer means a new DTLS session — new code
       ui.remoteVideo.srcObject = null;
       ui.stage.classList.remove('has-remote');
       setStatus('new');
       ui.waiting.classList.remove('is-hidden');
+      waitingSince = Date.now(); // back to Waiting — a rejoin rings again
       toast('The other person left the call.');
       break;
     case 'full':
@@ -642,6 +654,8 @@ function resetToLanding(): void {
   localMediaPromise = null;
   peerConfig = null;
   pendingCallId = null;
+  waitingSince = 0;
+  stopRing();
   linkPassphrase = null;
   attemptedPassphrase = undefined;
   ui.passRow.classList.add('is-hidden');
@@ -706,7 +720,9 @@ ui.createCall.addEventListener('click', () => {
 });
 
 ui.joinCall.addEventListener('click', () => {
-  if (pendingCallId) void enterCall(pendingCallId);
+  if (!pendingCallId) return;
+  primeRing(); // the Join click is the gesture that unlocks audio + notifications
+  void enterCall(pendingCallId);
 });
 
 ui.retryMedia.addEventListener('click', retryMedia);

@@ -26,8 +26,9 @@
     "test:features": "node tests/features.mjs",
     "test:media": "node tests/media-error.mjs",
     "test:safety": "node tests/safety.mjs",
+    "test:ring": "node tests/ring.mjs",
     "test:relay": "bash scripts/relay-check.sh",
-    "test": "pnpm typecheck && pnpm test:signaling && pnpm test:gate && pnpm test:e2e && pnpm test:controls && pnpm test:prejoin && pnpm test:features && pnpm test:media && pnpm test:safety"
+    "test": "pnpm typecheck && pnpm test:signaling && pnpm test:gate && pnpm test:e2e && pnpm test:controls && pnpm test:prejoin && pnpm test:features && pnpm test:media && pnpm test:safety && pnpm test:ring"
   },
   "dependencies": {
     "ws": "^8.18.0"

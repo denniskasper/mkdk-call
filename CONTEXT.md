@@ -72,7 +72,15 @@ _Avoid_: Security code (vague), PIN, fingerprint (raw input, not the code).
 The state of a Call _after_ one Peer has **joined** (presented the Call ID) but the
 other has not yet joined ("waiting for the other person…"). Distinct from
 **Pre-join**: Waiting is _in_ the room; Pre-join is _before_ entering it.
-_Avoid_: Ringing (no notification is sent), lobby.
+_Avoid_: Ringing (Waiting is the state; the Ring is the alert that ends it), lobby.
+
+**Ring**:
+The local alert a Peer in Waiting gets when the other Peer joins: a short chime,
+a browser notification, and a flashing tab title. Fires only in an already-open
+tab — entirely client-side, no push, no server involvement, no metadata
+(backlog #7). Cold-start notify ("their tab is closed") is the #9 upgrade.
+_Avoid_: Push notification (that is #9), ringtone (just the audible part of a
+Ring), incoming call (the Call connects automatically — nothing is answered).
 
 ## Relationships
 
