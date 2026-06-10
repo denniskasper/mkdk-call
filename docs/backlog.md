@@ -14,7 +14,7 @@ Items move out of here into plans/ADRs when picked up.
 | 6 | Video quality presets (Auto / Saver / HD) | S–M | no | **shipped** |
 | 7 | Open-tab ring on peer-joined | S | no | **shipped** |
 | 8 | PWA / installable | S+ | no | open |
-| 9 | Web Push "ringing" (cold notify) | L | yes | open — needs ADR (breaks statelessness) |
+| 9 | Web Push "ringing" (cold notify) | L | yes | **rejected** 2026-06-10 — see below |
 
 ## Notes per item
 
@@ -45,13 +45,24 @@ Items move out of here into plans/ADRs when picked up.
    ringtone + browser Notification + title flash on `peer-joined`. No server
    change, no metadata. The cheap 80% of "ringing".
 8. **PWA.** Manifest (brand icon, standalone) + minimal service worker. Keep the
-   SW nearly cache-free at first. Prerequisite for iOS web push (#9).
-9. **Web Push ringing.** Real cold-start notify: service worker + VAPID +
-   stored subscriptions. Trades away the no-DB/stateless design and adds
-   presence metadata — deliberate ADR-sized decision, after #8.
+   SW nearly cache-free at first. Stands on its own since #9 was rejected: a
+   standalone install gives the parked permanent line a durable home and makes
+   the #7 Ring more dependable.
 
 ## Considered & rejected
 
+- **Web Push "ringing" / cold-start notify** (#9, rejected 2026-06-10). Breaks
+  two founding constraints at once. *Statelessness:* the Signaling Server holds
+  nothing today but in-memory rooms; Web Push needs durably stored push
+  subscriptions (endpoint + keys, per Peer) plus a VAPID key pair — the first
+  database, and the first record tying a browser to a private line.
+  *Metadata:* every cold ring routes through Google/Mozilla/Apple push
+  infrastructure, telling third parties who is called and when — the exact
+  metadata threat model C aims to hide, even with encrypted payloads. And the
+  gap it covers shrank: #7 rings any open tab, #8 makes keeping the line
+  parked natural, and the truly-closed-app case is solved out-of-band on the
+  same channel the Call Link travelled. Revisit (as an ADR) only if real usage
+  shows missed calls are a constant pain after #8 ships.
 - **Remote control / "Fernwartung"** (grill 2026-06-09). A browser tab cannot
   inject mouse/keyboard into the other peer's OS — hard security boundary, not
   a missing feature. True control needs a native agent on the controlled
