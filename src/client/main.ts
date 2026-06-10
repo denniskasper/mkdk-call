@@ -70,7 +70,11 @@ const ui = {
   statPath: el('statPath'),
   hangup: el<HTMLButtonElement>('hangup'),
   toast: el('toast'),
+  appVersion: el('appVersion'),
 };
+
+// Semver from package.json, injected at build time.
+ui.appVersion.textContent = `v${__APP_VERSION__}`;
 
 function lsGet(key: string): string | null {
   try {

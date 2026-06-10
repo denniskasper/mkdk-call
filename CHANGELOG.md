@@ -1,0 +1,45 @@
+# Changelog
+
+Notable changes per version. Format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
+[Semantic Versioning](https://semver.org/). `package.json` is the source of
+truth for the current version; releases are tagged `vX.Y.Z`.
+
+## [0.1.0] — 2026-06-10
+
+First versioned release: the MVP plus the post-MVP hardening and call-comfort
+work (backlog items 1–7).
+
+### Added
+
+- **Calls (MVP):** 1:1 end-to-end-encrypted voice/video over WebRTC
+  (DTLS-SRTP, perfect negotiation), peer-to-peer with a self-hosted Signaling
+  Server and coturn Relay (ciphertext-only fallback). Call Link flow with
+  browser-generated ~128-bit Call IDs; mute, camera toggle, screen share,
+  hang-up; light/dark theme.
+- **Access gate:** optional deployment Passphrase + signaling rate limits
+  (ADR-0005); the server refuses to boot in production without required env
+  (`ALLOW_OPEN_ACCESS=1` opts out deliberately).
+- **Safety Numbers** (threat model B): in-call emoji+digit code derived from
+  both DTLS fingerprints, compared verbally to expose a MITM signaling server.
+- **Pre-join:** live preview with mic/camera toggles, persistent media-failure
+  guidance, auto-recovery when a device appears or a permission flips,
+  audio-only fallback.
+- **Devices & quality:** mic/camera/speaker pickers (Pre-join + in-call,
+  persisted), Auto/Saver/HD quality presets for the outgoing stream, and a
+  connection stats panel (bitrate, data used, RTT, loss, direct-vs-relay) on
+  the status pill.
+- **Open-tab Ring** (backlog #7): a Peer in Waiting gets a chime, browser
+  notification, and flashing tab title when the other Peer joins — entirely
+  client-side, no push, no metadata.
+- **Versioning:** semantic versioning from v0.1.0; the landing page shows the
+  running version.
+
+### Rejected (recorded decisions)
+
+- Remote control / "Fernwartung" — browser security boundary; screen share +
+  voice covers the support scenarios (see `docs/backlog.md`).
+- Web Push cold-start ringing (backlog #9) — would break the stateless no-DB
+  design and leak who/when metadata to third-party push infrastructure.
+
+[0.1.0]: https://github.com/denniskasper/mkdk-call/releases/tag/v0.1.0

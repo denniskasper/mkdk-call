@@ -242,6 +242,12 @@ h2 {
   height: 18px;
   color: var(--text-faint);
 }
+.version-tag {
+  margin: 28px 0 0;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--text-faint);
+}
 
 /* ── Pre-join ─────────────────────────────────────────────────────────────── */
 .prejoin {
