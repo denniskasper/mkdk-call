@@ -16,8 +16,7 @@
   --action: #1d1d1f;
   --on-action: #ffffff;
   --action-hover: #38383b;
-  --shadow:
-    0 1px 2px rgba(0, 0, 0, 0.04), 0 12px 32px -8px rgba(0, 0, 0, 0.12);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 12px 32px -8px rgba(0, 0, 0, 0.12);
 }
 
 :root[data-theme='dark'] {
@@ -32,8 +31,7 @@
   --action: #ffffff;
   --on-action: #0b0b0c;
   --action-hover: #e6e6e8;
-  --shadow:
-    0 1px 2px rgba(0, 0, 0, 0.3), 0 16px 40px -8px rgba(0, 0, 0, 0.55);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 16px 40px -8px rgba(0, 0, 0, 0.55);
 }
 
 :root {
@@ -440,13 +438,15 @@ h2 {
   opacity: 0.55;
   cursor: not-allowed;
 }
-.quality-seg {
+.quality-seg,
+.blur-seg {
   display: inline-flex;
   border: 1px solid var(--border-strong);
   border-radius: 980px;
   overflow: hidden;
 }
-.quality-seg button {
+.quality-seg button,
+.blur-seg button {
   flex: 1;
   appearance: none;
   border: none;
@@ -457,7 +457,8 @@ h2 {
   padding: 7px 14px;
   cursor: pointer;
 }
-.quality-seg button[aria-checked='true'] {
+.quality-seg button[aria-checked='true'],
+.blur-seg button[aria-checked='true'] {
   background: var(--action);
   color: var(--on-action);
 }
@@ -492,13 +493,16 @@ h2 {
   background: #1f1f22;
   color: var(--on-stage);
 }
-.settings-panel .quality-seg {
+.settings-panel .quality-seg,
+.settings-panel .blur-seg {
   border-color: rgba(255, 255, 255, 0.2);
 }
-.settings-panel .quality-seg button {
+.settings-panel .quality-seg button,
+.settings-panel .blur-seg button {
   color: var(--on-stage-muted);
 }
-.settings-panel .quality-seg button[aria-checked='true'] {
+.settings-panel .quality-seg button[aria-checked='true'],
+.settings-panel .blur-seg button[aria-checked='true'] {
   background: #ffffff;
   color: #0b0b0c;
 }
@@ -729,7 +733,9 @@ h2 {
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
-  transition: opacity 0.4s var(--ease), background 0.18s var(--ease);
+  transition:
+    opacity 0.4s var(--ease),
+    background 0.18s var(--ease);
 }
 .verify-chip:hover {
   background: var(--frost-hover);

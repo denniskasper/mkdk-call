@@ -14,6 +14,8 @@ import {
 } from './media';
 import { primeRing, ringPeerJoined, stopRing } from './ring';
 import { CALL_ID_RE, type IceServerConfig, type ServerMessage } from '../shared/messages';
+// Type-only: the blur module (WASM + model) is lazy-loaded on first enable.
+import type { BlurPipeline } from './blur';
 
 function el<T extends HTMLElement>(id: string): T {
   const node = document.getElementById(id);
@@ -104,6 +106,11 @@ let linkPassphrase: string | null = null;
 let attemptedPassphrase: string | undefined;
 let screenStream: MediaStream | null = null;
 let cameraTrack: MediaStreamTrack | null = null;
+// Background Blur (backlog #10): while active, localStream carries the
+// processed canvas track and the raw camera lives inside the pipeline.
+let blurPipeline: BlurPipeline | null = null;
+let rawCameraTrack: MediaStreamTrack | null = null;
+let blurBusy = false;
 let idleTimer: number | undefined;
 let safety: SafetyCode | null = null;
 // When this Peer entered Waiting — gates the open-tab ring (backlog #7).
@@ -174,6 +181,8 @@ function toggleCam(): void {
   const track = localStream?.getVideoTracks()[0];
   if (!track) return;
   track.enabled = !track.enabled;
+  // With blur on, also stop the raw camera (light off) and the per-frame work.
+  blurPipeline?.setEnabled(track.enabled);
   syncCamButtons(!track.enabled);
 }
 
@@ -235,8 +244,12 @@ function fillSelects(
 }
 
 function currentTrackDeviceId(kind: 'audio' | 'video'): string | undefined {
+  // With blur on, the stream's video track is a canvas capture (its deviceId
+  // is a meaningless generated hash) — the real camera is the pipeline's source.
   const track =
-    kind === 'audio' ? localStream?.getAudioTracks()[0] : localStream?.getVideoTracks()[0];
+    kind === 'audio'
+      ? localStream?.getAudioTracks()[0]
+      : (rawCameraTrack ?? localStream?.getVideoTracks()[0]);
   return track?.getSettings().deviceId;
 }
 
@@ -250,8 +263,18 @@ async function populateDeviceSelects(): Promise<void> {
   } catch {
     return;
   }
-  fillSelects(micSelects, lists.mics, 'Microphone', currentTrackDeviceId('audio') ?? lsGet('mkdk-mic') ?? undefined);
-  fillSelects(camSelects, lists.cams, 'Camera', currentTrackDeviceId('video') ?? lsGet('mkdk-cam') ?? undefined);
+  fillSelects(
+    micSelects,
+    lists.mics,
+    'Microphone',
+    currentTrackDeviceId('audio') ?? lsGet('mkdk-mic') ?? undefined,
+  );
+  fillSelects(
+    camSelects,
+    lists.cams,
+    'Camera',
+    currentTrackDeviceId('video') ?? lsGet('mkdk-cam') ?? undefined,
+  );
   fillSelects(spkSelects, lists.speakers, 'Speaker', lsGet('mkdk-spk') ?? undefined);
 }
 
@@ -277,17 +300,26 @@ async function switchCam(deviceId: string): Promise<void> {
   if (!localStream || !deviceId) return;
   try {
     const next = await getTrack('video', deviceId);
-    const old = localStream.getVideoTracks()[0];
-    next.enabled = old?.enabled ?? true;
-    if (old) {
-      localStream.removeTrack(old);
-      old.stop();
-    }
-    localStream.addTrack(next);
-    if (screenStream) {
-      cameraTrack = next; // mid-share: the new camera takes over when the share ends
+    if (blurPipeline && rawCameraTrack) {
+      // Blur on: the new camera just becomes the pipeline's source — the
+      // outgoing canvas track is unchanged, nothing to replace.
+      next.enabled = rawCameraTrack.enabled;
+      rawCameraTrack.stop();
+      rawCameraTrack = next;
+      blurPipeline.setSource(next);
     } else {
-      await call?.replaceVideoTrack(next);
+      const old = localStream.getVideoTracks()[0];
+      next.enabled = old?.enabled ?? true;
+      if (old) {
+        localStream.removeTrack(old);
+        old.stop();
+      }
+      localStream.addTrack(next);
+      if (screenStream) {
+        cameraTrack = next; // mid-share: the new camera takes over when the share ends
+      } else {
+        await call?.replaceVideoTrack(next);
+      }
     }
     lsSet('mkdk-cam', deviceId);
   } catch {
@@ -334,15 +366,147 @@ function syncQualityUI(q: QualityPreset): void {
     btn.setAttribute('aria-checked', String(btn.dataset.quality === q));
   }
 }
+/** Capture-side preset hint (mirrors call.ts). With blur on it must target the
+ * pipeline's *source* camera — the outgoing canvas track has no camera. */
+function captureHint(q: QualityPreset): MediaTrackConstraints {
+  return q === 'saver'
+    ? { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 15 } }
+    : { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } };
+}
 function setQuality(q: QualityPreset): void {
   lsSet('mkdk-quality', q);
   syncQualityUI(q);
   void call?.applyQualityPreset(q);
+  void blurPipeline?.applySourceConstraints(captureHint(q));
 }
 for (const btn of qualityButtons) {
   btn.addEventListener('click', () => setQuality((btn.dataset.quality as QualityPreset) ?? 'auto'));
 }
 syncQualityUI(currentQuality());
+
+// ── Background Blur (backlog #10, ADR-0006) ─────────────────────────────────
+const blurButtons = [...document.querySelectorAll<HTMLButtonElement>('.blur-seg button')];
+
+function syncBlurUI(on: boolean): void {
+  for (const btn of blurButtons) {
+    btn.setAttribute('aria-checked', String((btn.dataset.blur === 'on') === on));
+  }
+}
+
+async function enableBlur(): Promise<void> {
+  if (blurBusy || blurPipeline) return;
+  const raw = localStream?.getVideoTracks()[0];
+  if (!localStream || !raw) {
+    syncBlurUI(false);
+    toast('Background blur needs a working camera.');
+    return;
+  }
+  blurBusy = true;
+  syncBlurUI(true);
+  try {
+    const { BlurPipeline } = await import('./blur');
+    const pipeline = await BlurPipeline.create(raw, { onFailure: onBlurFailure });
+    // Media may have been torn down or swapped while the model loaded.
+    if (!localStream || localStream.getVideoTracks()[0] !== raw) {
+      pipeline.stop();
+      syncBlurUI(false);
+      return;
+    }
+    const processed = pipeline.track;
+    processed.enabled = raw.enabled;
+    pipeline.setEnabled(raw.enabled); // a camera that is off stays off
+    localStream.removeTrack(raw);
+    localStream.addTrack(processed);
+    rawCameraTrack = raw;
+    blurPipeline = pipeline;
+    if (screenStream) {
+      cameraTrack = processed; // the share ends into the blurred track
+    } else {
+      await call?.replaceVideoTrack(processed);
+    }
+    void pipeline.applySourceConstraints(captureHint(currentQuality()));
+    lsSet('mkdk-blur', '1');
+    syncBlurUI(true);
+  } catch (err) {
+    console.warn('[main] background blur unavailable', err);
+    lsSet('mkdk-blur', '0'); // do not retry a device that cannot do it
+    syncBlurUI(false);
+    toast('Background blur is not available on this device.');
+  } finally {
+    blurBusy = false;
+  }
+}
+
+async function disableBlur(): Promise<void> {
+  lsSet('mkdk-blur', '0');
+  if (blurBusy || !blurPipeline || !rawCameraTrack || !localStream) {
+    syncBlurUI(!!blurPipeline);
+    return;
+  }
+  const pipeline = blurPipeline;
+  const raw = rawCameraTrack;
+  blurPipeline = null;
+  rawCameraTrack = null;
+  const processed = localStream.getVideoTracks()[0];
+  if (processed) localStream.removeTrack(processed);
+  localStream.addTrack(raw); // enabled-state (camera off) carries over
+  if (screenStream) {
+    cameraTrack = raw;
+  } else {
+    await call?.replaceVideoTrack(raw);
+  }
+  pipeline.stop(); // also stops the canvas capture track
+  syncBlurUI(false);
+}
+
+/**
+ * Fail-closed (grill 2026-07-08): if the pipeline dies mid-Call, the outgoing
+ * video goes OFF — never silently back to the raw camera, which would expose
+ * exactly what blur was hiding. The stored preference stays "on" so the next
+ * session tries again (and reverts with a notice if the device cannot).
+ */
+function onBlurFailure(): void {
+  const pipeline = blurPipeline;
+  const raw = rawCameraTrack;
+  blurPipeline = null;
+  rawCameraTrack = null;
+  if (!pipeline) return;
+  const processed = localStream?.getVideoTracks()[0];
+  if (processed && localStream) {
+    localStream.removeTrack(processed);
+    processed.stop();
+  }
+  pipeline.stop();
+  if (raw && localStream) {
+    raw.enabled = false;
+    localStream.addTrack(raw);
+    if (screenStream) {
+      cameraTrack = raw;
+    } else {
+      void call?.replaceVideoTrack(raw);
+    }
+  }
+  syncCamButtons(true);
+  syncBlurUI(false);
+  toast('Background blur stopped — your camera has been turned off.');
+}
+
+/** Drop the pipeline without touching the stored preference (hang up, retry). */
+function teardownBlur(): void {
+  blurPipeline?.stop();
+  blurPipeline = null;
+  rawCameraTrack?.stop();
+  rawCameraTrack = null;
+  syncBlurUI(false);
+}
+
+for (const btn of blurButtons) {
+  btn.addEventListener('click', () => {
+    void (btn.dataset.blur === 'on' ? enableBlur() : disableBlur());
+  });
+}
+// Page-local handle for the e2e tests (like __pc).
+(window as Window & { __blurOn?: () => boolean }).__blurOn = () => !!blurPipeline;
 
 // ── Idle auto-hide of in-call chrome ──────────────────────────────────────────
 function panelOpen(panel: HTMLElement): boolean {
@@ -422,6 +586,8 @@ async function initPreJoinMedia(): Promise<void> {
       ui.toggleCam.setAttribute('aria-pressed', 'true');
     }
     if (!hasAudio) toast('No microphone found — the other person will not hear you.');
+    // A remembered Background Blur re-arms once a camera is live (backlog #10).
+    if (hasVideo && lsGet('mkdk-blur') === '1') void enableBlur();
     ui.joinCall.disabled = false;
   } catch (err) {
     setMediaError(err instanceof MediaAccessError ? err.reason : 'unknown');
@@ -435,6 +601,7 @@ async function initPreJoinMedia(): Promise<void> {
 /** Stop whatever we hold and re-run detection (Try again / auto-recovery). */
 function retryMedia(): void {
   if (mediaInitInFlight) return;
+  teardownBlur(); // holds the raw camera while active — release it too
   for (const track of localStream?.getTracks() ?? []) track.stop();
   localStream = null;
   localMediaPromise = null;
@@ -653,6 +820,7 @@ function resetToLanding(): void {
   call = null;
   signaling?.close();
   signaling = null;
+  teardownBlur();
   for (const track of localStream?.getTracks() ?? []) track.stop();
   localStream = null;
   localMediaPromise = null;

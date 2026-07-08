@@ -47,7 +47,7 @@ pairs the two Peers presenting the same Call ID. Acts as a shared secret.
 _Avoid_: Room ID, session token.
 
 **Passphrase**:
-An optional shared secret that gates use of a *deployment* (joining any Call
+An optional shared secret that gates use of a _deployment_ (joining any Call
 through that Signaling Server). Checked by the Signaling Server before a Peer may
 join; carried inside minted Call Links so an invited Peer just opens the link.
 Distinct from the **Call ID**, which gates a single Call.
@@ -85,11 +85,19 @@ _Avoid_: Push notification (rejected — see backlog), ringtone (just the audibl
 part of a Ring), incoming call (the Call connects automatically — nothing is
 answered).
 
+**Background Blur**:
+An optional per-Peer setting that blurs everything except the person in that
+Peer's outgoing Media, computed entirely on the Peer's own device.
+_Avoid_: Filter/effect (implies a framework of many), virtual background
+(replacement, not blurring), portrait mode (the OS camera feature — a distinct
+mechanism this app does not control).
+
 ## Relationships
 
 - A **Call** connects exactly two **Peers** (1:1 only — group calling is out of scope).
 - A **Call** is brokered by the **Signaling Server** but its **Media** flows directly between **Peers**.
 - A **Relay** carries **Media** only as an encrypted fallback; it is never required for content secrecy.
+- **Background Blur** is applied by a **Peer** to their own outgoing **Media** before it leaves the device; the other **Peer** receives ordinary (already-blurred) **Media** and needs nothing.
 
 ## Threat model (locked: level A, upgradeable)
 

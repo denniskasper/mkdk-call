@@ -1,6 +1,6 @@
 {
   "name": "mkdk-call",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@11.5.2",
@@ -24,15 +24,17 @@
     "test:controls": "node tests/controls.mjs",
     "test:prejoin": "node tests/prejoin.mjs",
     "test:features": "node tests/features.mjs",
+    "test:blur": "node tests/blur.mjs",
     "test:media": "node tests/media-error.mjs",
     "test:safety": "node tests/safety.mjs",
     "test:ring": "node tests/ring.mjs",
     "test:pwa": "node tests/pwa.mjs",
     "test:link": "node tests/link.mjs",
     "test:relay": "bash scripts/relay-check.sh",
-    "test": "pnpm typecheck && pnpm test:signaling && pnpm test:gate && pnpm test:e2e && pnpm test:controls && pnpm test:prejoin && pnpm test:features && pnpm test:media && pnpm test:safety && pnpm test:ring && pnpm test:pwa && pnpm test:link"
+    "test": "pnpm typecheck && pnpm test:signaling && pnpm test:gate && pnpm test:e2e && pnpm test:controls && pnpm test:prejoin && pnpm test:features && pnpm test:blur && pnpm test:media && pnpm test:safety && pnpm test:ring && pnpm test:pwa && pnpm test:link"
   },
   "dependencies": {
+    "@mediapipe/tasks-vision": "0.10.35",
     "ws": "^8.18.0"
   },
   "devDependencies": {

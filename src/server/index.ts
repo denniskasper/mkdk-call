@@ -44,6 +44,8 @@ const MIME: Record<string, string> = {
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
   '.webmanifest': 'application/manifest+json',
+  '.wasm': 'application/wasm',
+  '.tflite': 'application/octet-stream',
 };
 
 function serveStatic(req: http.IncomingMessage, res: http.ServerResponse): void {
@@ -57,17 +59,24 @@ function serveStatic(req: http.IncomingMessage, res: http.ServerResponse): void 
   }
 
   fs.stat(filePath, (err, stat) => {
+    let fallback = false;
     if (err || !stat.isFile()) {
       // SPA fallback: unknown paths serve index.html (call links are client-routed).
       filePath = path.join(STATIC_DIR, 'index.html');
+      fallback = true;
     }
     fs.readFile(filePath, (readErr, data) => {
       if (readErr) {
         res.writeHead(404).end('Not found');
         return;
       }
+      // Vite content-hashes everything under /assets/ (incl. the lazy blur
+      // WASM + model, ADR-0006) — cache those forever, nothing else (a stale
+      // client is worse than a slow one, see public/sw.js).
+      const immutable = !fallback && urlPath.startsWith('/assets/');
       res.writeHead(200, {
         'Content-Type': MIME[path.extname(filePath)] ?? 'application/octet-stream',
+        'Cache-Control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
       });
       res.end(data);
     });

@@ -5,6 +5,26 @@ Notable changes per version. Format follows
 [Semantic Versioning](https://semver.org/). `package.json` is the source of
 truth for the current version; releases are tagged `vX.Y.Z`.
 
+## [0.3.0] — 2026-07-08
+
+### Added
+
+- **Background Blur** (backlog #10, ADR-0006): an Off/On toggle in Pre-join
+  and the in-call settings panel blurs everything except the person in the
+  outgoing video. Person segmentation (MediaPipe selfie segmentation) and
+  compositing run entirely on the sender's device — the raw camera never
+  leaves it, and every byte (WASM runtime, model) is served by the deployment
+  itself, never a third party. Lazy-loaded on first enable (~11 MB WASM +
+  ~250 KB model; a Peer who never blurs downloads nothing), persisted per
+  device, and **fail-closed**: if the pipeline dies mid-Call the camera turns
+  off with a notice rather than exposing the room blur was hiding.
+
+### Changed
+
+- Static assets under `/assets/` (content-hashed by Vite, including the lazy
+  blur runtime) are now served with `Cache-Control: immutable`; everything
+  else is `no-cache` — same freshness stance as the cache-free service worker.
+
 ## [0.2.1] — 2026-06-10
 
 ### Fixed
@@ -68,6 +88,7 @@ work (backlog items 1–7).
 - Web Push cold-start ringing (backlog #9) — would break the stateless no-DB
   design and leak who/when metadata to third-party push infrastructure.
 
+[0.3.0]: https://github.com/denniskasper/mkdk-call/releases/tag/v0.3.0
 [0.2.1]: https://github.com/denniskasper/mkdk-call/releases/tag/v0.2.1
 [0.2.0]: https://github.com/denniskasper/mkdk-call/releases/tag/v0.2.0
 [0.1.0]: https://github.com/denniskasper/mkdk-call/releases/tag/v0.1.0
