@@ -5,6 +5,21 @@ Notable changes per version. Format follows
 [Semantic Versioning](https://semver.org/). `package.json` is the source of
 truth for the current version; releases are tagged `vX.Y.Z`.
 
+## [0.4.0] — 2026-07-09
+
+### Changed
+
+- **Screen Share keeps the face** (backlog #11, ADR-0007): sharing no longer
+  replaces the outgoing camera — the screen travels as a second video track
+  on a fixed slot (voice / camera / screen), so the other Peer sees the
+  shared screen _and_ the sharer's camera. The viewer shows the screen on
+  the stage with the sharer's face as a second thumbnail (hidden for a
+  sharer without a camera — audio-only Peers can share). Both Peers can
+  share at once. While sharing, the camera self-caps to thumbnail quality
+  and the screen gets `contentHint: 'detail'` (Saver caps it at ~1 Mbps),
+  so shared text stays legible on tight links. No signaling or server
+  change; a share now also survives being started while Waiting.
+
 ## [0.3.0] — 2026-07-08
 
 ### Added
@@ -88,6 +103,7 @@ work (backlog items 1–7).
 - Web Push cold-start ringing (backlog #9) — would break the stateless no-DB
   design and leak who/when metadata to third-party push infrastructure.
 
+[0.4.0]: https://github.com/denniskasper/mkdk-call/releases/tag/v0.4.0
 [0.3.0]: https://github.com/denniskasper/mkdk-call/releases/tag/v0.3.0
 [0.2.1]: https://github.com/denniskasper/mkdk-call/releases/tag/v0.2.1
 [0.2.0]: https://github.com/denniskasper/mkdk-call/releases/tag/v0.2.0

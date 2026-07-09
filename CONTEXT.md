@@ -92,12 +92,19 @@ _Avoid_: Filter/effect (implies a framework of many), virtual background
 (replacement, not blurring), portrait mode (the OS camera feature — a distinct
 mechanism this app does not control).
 
+**Screen Share**:
+An additional outgoing video (a screen or window) a Peer sends **alongside**
+their camera Media during a Call — sharing never replaces the sharer's face.
+_Avoid_: Presenting (implies an audience), casting (implies a device target),
+"replacing the camera" (the pre-0.4 behavior).
+
 ## Relationships
 
 - A **Call** connects exactly two **Peers** (1:1 only — group calling is out of scope).
 - A **Call** is brokered by the **Signaling Server** but its **Media** flows directly between **Peers**.
 - A **Relay** carries **Media** only as an encrypted fallback; it is never required for content secrecy.
 - **Background Blur** is applied by a **Peer** to their own outgoing **Media** before it leaves the device; the other **Peer** receives ordinary (already-blurred) **Media** and needs nothing.
+- A **Screen Share** is extra **Media** inside the same **Call**; each **Peer** can share independently, even both at once.
 
 ## Threat model (locked: level A, upgradeable)
 

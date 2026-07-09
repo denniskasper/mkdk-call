@@ -648,6 +648,39 @@ h2 {
   display: none;
 }
 
+/* ── Remote Screen Share (backlog #11): screen owns the stage, the sharer's
+   face becomes a second thumbnail stacked above the self view ─────────────── */
+.remote-screen {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  z-index: 1;
+  display: none;
+}
+.stage.has-screen .remote-screen {
+  display: block;
+}
+.stage.has-screen .remote {
+  inset: auto;
+  right: clamp(12px, 2vw, 22px);
+  bottom: calc(clamp(12px, 2vw, 22px) + clamp(116px, 19vw, 220px) * 3 / 4 + 10px);
+  width: clamp(116px, 19vw, 220px);
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: var(--radius);
+  background: #161618;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 12px 32px -10px rgba(0, 0, 0, 0.7);
+  z-index: 3;
+}
+/* No camera coming from the sharer (audio-only / inactive slot) — no face box. */
+.stage.has-screen.no-remote-cam .remote {
+  display: none;
+}
+
 /* Self PIP */
 .self {
   position: absolute;

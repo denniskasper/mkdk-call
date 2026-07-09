@@ -46,6 +46,7 @@ const ui = {
   call: el('call'),
   stage: el('stage'),
   remoteVideo: el<HTMLVideoElement>('remoteVideo'),
+  remoteScreen: el<HTMLVideoElement>('remoteScreen'),
   localVideo: el<HTMLVideoElement>('localVideo'),
   status: el('status'),
   statusText: document.querySelector('#status .status-text') as HTMLElement,
@@ -105,7 +106,6 @@ let pendingCallId: string | null = null;
 let linkPassphrase: string | null = null;
 let attemptedPassphrase: string | undefined;
 let screenStream: MediaStream | null = null;
-let cameraTrack: MediaStreamTrack | null = null;
 // Background Blur (backlog #10): while active, localStream carries the
 // processed canvas track and the raw camera lives inside the pipeline.
 let blurPipeline: BlurPipeline | null = null;
@@ -315,11 +315,8 @@ async function switchCam(deviceId: string): Promise<void> {
         old.stop();
       }
       localStream.addTrack(next);
-      if (screenStream) {
-        cameraTrack = next; // mid-share: the new camera takes over when the share ends
-      } else {
-        await call?.replaceVideoTrack(next);
-      }
+      // The camera slot is untouched by sharing (ADR-0007) — always swap.
+      await call?.replaceVideoTrack(next);
     }
     lsSet('mkdk-cam', deviceId);
   } catch {
@@ -419,11 +416,7 @@ async function enableBlur(): Promise<void> {
     localStream.addTrack(processed);
     rawCameraTrack = raw;
     blurPipeline = pipeline;
-    if (screenStream) {
-      cameraTrack = processed; // the share ends into the blurred track
-    } else {
-      await call?.replaceVideoTrack(processed);
-    }
+    await call?.replaceVideoTrack(processed);
     void pipeline.applySourceConstraints(captureHint(currentQuality()));
     lsSet('mkdk-blur', '1');
     syncBlurUI(true);
@@ -450,11 +443,7 @@ async function disableBlur(): Promise<void> {
   const processed = localStream.getVideoTracks()[0];
   if (processed) localStream.removeTrack(processed);
   localStream.addTrack(raw); // enabled-state (camera off) carries over
-  if (screenStream) {
-    cameraTrack = raw;
-  } else {
-    await call?.replaceVideoTrack(raw);
-  }
+  await call?.replaceVideoTrack(raw);
   pipeline.stop(); // also stops the canvas capture track
   syncBlurUI(false);
 }
@@ -480,11 +469,7 @@ function onBlurFailure(): void {
   if (raw && localStream) {
     raw.enabled = false;
     localStream.addTrack(raw);
-    if (screenStream) {
-      cameraTrack = raw;
-    } else {
-      void call?.replaceVideoTrack(raw);
-    }
+    void call?.replaceVideoTrack(raw);
   }
   syncCamButtons(true);
   syncBlurUI(false);
@@ -663,6 +648,30 @@ function startPeerConnection(): void {
       ui.remoteVideo.srcObject = stream;
       ui.stage.classList.add('has-remote');
       void ui.remoteVideo.play().catch(() => {});
+      // Face thumbnail during a remote share: hide it while the other Peer
+      // sends no camera at all (audio-only, or camera slot inactive). A
+      // *disabled* camera still sends black frames — same as the main view.
+      const cam = stream.getVideoTracks()[0];
+      const syncCam = () => ui.stage.classList.toggle('no-remote-cam', !cam || cam.muted);
+      if (cam) {
+        cam.onmute = syncCam;
+        cam.onunmute = syncCam;
+      }
+      syncCam();
+    },
+    onScreenTrack: (track) => {
+      // The other Peer's Screen Share (fixed slot 2, ADR-0007). The track
+      // object is stable across share stop/restart — mute/unmute drives the
+      // layout; assignment (not addEventListener) keeps listeners single.
+      ui.remoteScreen.srcObject = new MediaStream([track]);
+      void ui.remoteScreen.play().catch(() => {});
+      const syncScreen = () => {
+        ui.stage.classList.toggle('has-screen', !track.muted);
+        if (!track.muted) void ui.remoteScreen.play().catch(() => {});
+      };
+      track.onmute = syncScreen;
+      track.onunmute = syncScreen;
+      syncScreen();
     },
     onConnectionState: (state) => {
       setStatus(state);
@@ -681,6 +690,9 @@ function startPeerConnection(): void {
   setStatus('connecting');
   void ensureLocalMedia().then(async (stream) => {
     call?.addStream(stream);
+    // A share started while Waiting (or surviving a rejoin) attaches now.
+    const screenTrack = screenStream?.getVideoTracks()[0];
+    if (screenTrack) await call?.setScreenTrack(screenTrack);
     await call?.applyQualityPreset(currentQuality());
   });
 }
@@ -780,7 +792,8 @@ function handleServerMessage(msg: ServerMessage): void {
       stopRing(); // a still-flashing "joined" alert is stale now
       resetVerify(); // a new peer means a new DTLS session — new code
       ui.remoteVideo.srcObject = null;
-      ui.stage.classList.remove('has-remote');
+      ui.remoteScreen.srcObject = null;
+      ui.stage.classList.remove('has-remote', 'has-screen', 'no-remote-cam');
       setStatus('new');
       ui.waiting.classList.remove('is-hidden');
       waitingSince = Date.now(); // back to Waiting — a rejoin rings again
@@ -848,9 +861,10 @@ function resetToLanding(): void {
   window.clearTimeout(idleTimer);
 
   ui.remoteVideo.srcObject = null;
+  ui.remoteScreen.srcObject = null;
   ui.localVideo.srcObject = null;
   ui.previewVideo.srcObject = null;
-  ui.stage.classList.remove('has-remote', 'idle');
+  ui.stage.classList.remove('has-remote', 'has-screen', 'no-remote-cam', 'idle');
   ui.waiting.classList.add('is-hidden');
   syncMicButtons(false);
   syncCamButtons(false);
@@ -860,7 +874,10 @@ function resetToLanding(): void {
   setStatus('new');
 }
 
-// ── Screen share ──────────────────────────────────────────────────────────────
+// ── Screen share (backlog #11, ADR-0007) ────────────────────────────────────
+// The screen travels on its own fixed slot; the camera keeps flowing — the
+// other Peer sees screen AND face. Re-applying the preset engages/lifts the
+// share-time bitrate split (camera thumbnails itself, screen gets the bits).
 async function startScreenShare(): Promise<void> {
   let stream: MediaStream;
   try {
@@ -870,8 +887,8 @@ async function startScreenShare(): Promise<void> {
   }
   screenStream = stream;
   const screenTrack = stream.getVideoTracks()[0];
-  cameraTrack = localStream?.getVideoTracks()[0] ?? null;
-  await call?.replaceVideoTrack(screenTrack);
+  await call?.setScreenTrack(screenTrack);
+  await call?.applyQualityPreset(currentQuality());
   ui.shareScreen.setAttribute('aria-pressed', 'true');
   screenTrack.addEventListener('ended', () => void stopScreenShare(), { once: true });
 }
@@ -880,7 +897,8 @@ async function stopScreenShare(): Promise<void> {
   if (!screenStream) return;
   for (const track of screenStream.getTracks()) track.stop();
   screenStream = null;
-  await call?.replaceVideoTrack(cameraTrack);
+  await call?.setScreenTrack(null);
+  await call?.applyQualityPreset(currentQuality());
   ui.shareScreen.setAttribute('aria-pressed', 'false');
 }
 

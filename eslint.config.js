@@ -31,6 +31,7 @@ export default tseslint.config(
         URL: 'readonly',
         setTimeout: 'readonly',
         clearTimeout: 'readonly',
+        setInterval: 'readonly',
         window: 'readonly',
         document: 'readonly',
         location: 'readonly',

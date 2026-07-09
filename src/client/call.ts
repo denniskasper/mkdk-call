@@ -9,6 +9,9 @@ export interface CallOptions {
   iceServers: IceServerConfig[];
   signaling: Signaling;
   onRemoteStream: (stream: MediaStream) => void;
+  /** The other Peer's Screen Share track (fixed slot 2, ADR-0007). Fires on
+   * (re)arrival; mute/unmute on the track signal share stop/restart. */
+  onScreenTrack?: (track: MediaStreamTrack) => void;
   onConnectionState: (state: RTCPeerConnectionState) => void;
   /** Debug: force traffic through TURN to validate the relay (Tier-2 test). */
   iceTransportPolicy?: RTCIceTransportPolicy;
@@ -28,6 +31,7 @@ export class Call {
   private readonly pendingCandidates: RTCIceCandidateInit[] = [];
   private restartTimer: ReturnType<typeof setTimeout> | null = null;
   private closed = false;
+  private lastPreset: QualityPreset = 'auto';
 
   constructor(private readonly opts: CallOptions) {
     this.pc = new RTCPeerConnection({
@@ -46,6 +50,13 @@ export class Call {
     });
 
     this.pc.addEventListener('track', (ev: RTCTrackEvent) => {
+      // Fixed slots (ADR-0007): the second video m-line is the Screen Share;
+      // voice + camera accumulate in the remote stream as before.
+      const video = this.videoTransceivers();
+      if (ev.track.kind === 'video' && video.length > 1 && ev.transceiver === video[1]) {
+        opts.onScreenTrack?.(ev.track);
+        return;
+      }
       this.remoteStream.addTrack(ev.track);
       opts.onRemoteStream(this.remoteStream);
     });
@@ -86,6 +97,48 @@ export class Call {
     for (const track of stream.getTracks()) {
       this.pc.addTrack(track, stream);
     }
+    // Fixed slots (ADR-0007): the camera slot must exist even for an
+    // audio-only Peer, so the *second* video slot is unambiguously the
+    // screen. addTrack above reuses a transceiver from a remote offer;
+    // only create the trackless slot when no video m-line exists at all.
+    if (this.videoTransceivers().length === 0) {
+      this.pc.addTransceiver('video');
+    }
+  }
+
+  /** Video transceivers in m-line order: [0] = camera, [1] = screen. */
+  private videoTransceivers(): RTCRtpTransceiver[] {
+    return this.pc.getTransceivers().filter((t) => t.receiver.track.kind === 'video');
+  }
+
+  /** A Screen Share is being sent right now (drives the bitrate split). */
+  private get sharing(): boolean {
+    return !!this.videoTransceivers()[1]?.sender.track;
+  }
+
+  /**
+   * Start/stop sending the screen on the fixed second video slot (ADR-0007).
+   * The slot is created by whoever shares first and reused in both directions;
+   * stopping sends nothing (receiver sees the track mute) but keeps receiving.
+   * Callers re-apply the quality preset afterwards for the bitrate split.
+   */
+  async setScreenTrack(track: MediaStreamTrack | null): Promise<void> {
+    const video = this.videoTransceivers();
+    const screen = video[1];
+    if (track) {
+      track.contentHint = 'detail'; // text legibility over motion
+      if (screen) {
+        await screen.sender.replaceTrack(track);
+        screen.direction = 'sendrecv';
+      } else if (video[0]) {
+        this.pc.addTransceiver(track, { direction: 'sendrecv' });
+      }
+      // No camera slot yet means no negotiation yet — the caller re-attaches
+      // the share once the connection is set up.
+    } else if (screen) {
+      await screen.sender.replaceTrack(null);
+      screen.direction = 'recvonly';
+    }
   }
 
   /** Route an inbound signaling message (description or candidate) into the pc. */
@@ -94,8 +147,7 @@ export class Call {
       if (msg.type === 'description') {
         const description = msg.description;
         const offerCollision =
-          description.type === 'offer' &&
-          (this.makingOffer || this.pc.signalingState !== 'stable');
+          description.type === 'offer' && (this.makingOffer || this.pc.signalingState !== 'stable');
         this.ignoreOffer = !this.opts.polite && offerCollision;
         if (this.ignoreOffer) return;
 
@@ -105,8 +157,15 @@ export class Call {
         if (description.type === 'offer') {
           await this.pc.setLocalDescription();
           if (this.pc.localDescription) {
-            this.opts.signaling.send({ type: 'description', description: this.pc.localDescription });
+            this.opts.signaling.send({
+              type: 'description',
+              description: this.pc.localDescription,
+            });
           }
+        } else {
+          // Renegotiation settled (e.g. a share slot appeared) — encodings for
+          // new senders exist only now, so re-apply the bitrate policy.
+          void this.applyQualityPreset(this.lastPreset);
         }
       } else if (msg.type === 'candidate' && msg.candidate) {
         if (!this.pc.remoteDescription) {
@@ -136,13 +195,13 @@ export class Call {
   }
 
   /**
-   * Swap the outgoing video track without a full renegotiation when possible
-   * (replaceTrack). Used for screen share and camera toggle. Phase 3.
+   * Swap the outgoing *camera* track without renegotiation (replaceTrack) —
+   * device switches and Background Blur. Sharing never touches this slot.
    */
   async replaceVideoTrack(track: MediaStreamTrack | null): Promise<void> {
-    const sender = this.pc.getSenders().find((s) => s.track?.kind === 'video');
-    if (sender) {
-      await sender.replaceTrack(track);
+    const camera = this.videoTransceivers()[0];
+    if (camera) {
+      await camera.sender.replaceTrack(track);
     }
   }
 
@@ -157,38 +216,49 @@ export class Call {
   /**
    * Apply a quality preset to the outgoing video (backlog #6): a bitrate cap
    * and downscale for Saver, a high cap for HD, no caps for Auto. Encodings
-   * only exist once negotiation has run — callers re-apply on `connected`.
+   * only exist once negotiation has run — callers re-apply on `connected`,
+   * and the Call re-applies after each renegotiation (share start/stop).
+   *
+   * While a Screen Share is active the split changes (backlog #11): the
+   * camera self-caps to thumbnail quality — it is only displayed as a PiP —
+   * so the screen gets the bandwidth; Saver additionally caps the screen.
    */
   async applyQualityPreset(preset: QualityPreset): Promise<void> {
-    const sender = this.pc.getSenders().find((s) => s.track?.kind === 'video');
-    if (!sender) return;
-    const params = sender.getParameters();
-    if (!params.encodings || params.encodings.length === 0) return;
-    for (const enc of params.encodings) {
-      if (preset === 'saver') {
-        enc.maxBitrate = 300_000;
-        enc.scaleResolutionDownBy = 2;
-      } else if (preset === 'hd') {
-        enc.maxBitrate = 2_500_000;
-        delete enc.scaleResolutionDownBy;
-      } else {
-        delete enc.maxBitrate;
-        delete enc.scaleResolutionDownBy;
-      }
-    }
-    try {
-      await sender.setParameters(params);
-    } catch (err) {
-      console.warn('[call] setParameters failed', err);
-    }
-    // Best-effort capture-side hint; screen-share tracks are left alone.
-    const track = sender.track;
-    if (track && track.label && !track.label.toLowerCase().includes('screen')) {
+    this.lastPreset = preset;
+    const [camera, screen] = this.videoTransceivers();
+    const sharing = this.sharing;
+
+    if (camera?.sender.track) {
+      await setEncodings(camera.sender, (enc) => {
+        if (sharing) {
+          enc.maxBitrate = 200_000;
+          enc.scaleResolutionDownBy = 2;
+        } else if (preset === 'saver') {
+          enc.maxBitrate = 300_000;
+          enc.scaleResolutionDownBy = 2;
+        } else if (preset === 'hd') {
+          enc.maxBitrate = 2_500_000;
+          delete enc.scaleResolutionDownBy;
+        } else {
+          delete enc.maxBitrate;
+          delete enc.scaleResolutionDownBy;
+        }
+      });
+      // Best-effort capture-side hint. The camera slot never carries a
+      // screen (ADR-0007); with blur the track is a canvas capture where
+      // constraints are a no-op — the source hint is applied in main.ts.
       const constraints: MediaTrackConstraints =
         preset === 'saver'
           ? { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 15 } }
           : { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } };
-      await track.applyConstraints(constraints).catch(() => {});
+      await camera.sender.track.applyConstraints(constraints).catch(() => {});
+    }
+
+    if (screen?.sender.track) {
+      await setEncodings(screen.sender, (enc) => {
+        if (preset === 'saver') enc.maxBitrate = 1_000_000;
+        else delete enc.maxBitrate;
+      });
     }
   }
 
@@ -231,12 +301,15 @@ export class Call {
     try {
       const stats = await this.pc.getStats();
       // Prefer the certificates the DTLS transport actually negotiated.
-      stats.forEach((r: { type?: string; localCertificateId?: string; remoteCertificateId?: string }) => {
-        if (r.type === 'transport' && r.localCertificateId && r.remoteCertificateId) {
-          localFp ??= (stats.get(r.localCertificateId) as { fingerprint?: string })?.fingerprint;
-          remoteFp ??= (stats.get(r.remoteCertificateId) as { fingerprint?: string })?.fingerprint;
-        }
-      });
+      stats.forEach(
+        (r: { type?: string; localCertificateId?: string; remoteCertificateId?: string }) => {
+          if (r.type === 'transport' && r.localCertificateId && r.remoteCertificateId) {
+            localFp ??= (stats.get(r.localCertificateId) as { fingerprint?: string })?.fingerprint;
+            remoteFp ??= (stats.get(r.remoteCertificateId) as { fingerprint?: string })
+              ?.fingerprint;
+          }
+        },
+      );
     } catch {
       /* fall back to SDP below */
     }
@@ -268,14 +341,85 @@ function sdpFingerprint(sdp: string | undefined): string | undefined {
   return sdp?.match(/^a=fingerprint:\S+\s+(\S+)/m)?.[1];
 }
 
+/** Mutate a sender's encodings (no-op until negotiation has created them). */
+async function setEncodings(
+  sender: RTCRtpSender,
+  mutate: (enc: RTCRtpEncodingParameters) => void,
+): Promise<void> {
+  const params = sender.getParameters();
+  if (!params.encodings || params.encodings.length === 0) return;
+  for (const enc of params.encodings) mutate(enc);
+  try {
+    await sender.setParameters(params);
+  } catch (err) {
+    console.warn('[call] setParameters failed', err);
+  }
+}
+
 /** 64 visually distinct emoji (6 bits each) for the verbal comparison. */
 const SAFETY_EMOJI = [
-  '🐶', '🐱', '🦊', '🐻', '🐼', '🦁', '🐯', '🐮',
-  '🐷', '🐸', '🐵', '🐔', '🐧', '🦆', '🦉', '🐴',
-  '🦄', '🐝', '🦋', '🐢', '🐙', '🦀', '🐠', '🐳',
-  '🌵', '🌳', '🍀', '🌻', '🌹', '🍄', '🌍', '🌙',
-  '⭐', '⚡', '🔥', '🌈', '❄️', '☂️', '🍎', '🍌',
-  '🍇', '🍓', '🍒', '🥕', '🌽', '🍕', '🎂', '☕',
-  '⚽', '🏀', '🎲', '🎸', '🎺', '🥁', '🚗', '🚲',
-  '✈️', '🚀', '⚓', '🔑', '🔔', '🎁', '📌', '✂️',
+  '🐶',
+  '🐱',
+  '🦊',
+  '🐻',
+  '🐼',
+  '🦁',
+  '🐯',
+  '🐮',
+  '🐷',
+  '🐸',
+  '🐵',
+  '🐔',
+  '🐧',
+  '🦆',
+  '🦉',
+  '🐴',
+  '🦄',
+  '🐝',
+  '🦋',
+  '🐢',
+  '🐙',
+  '🦀',
+  '🐠',
+  '🐳',
+  '🌵',
+  '🌳',
+  '🍀',
+  '🌻',
+  '🌹',
+  '🍄',
+  '🌍',
+  '🌙',
+  '⭐',
+  '⚡',
+  '🔥',
+  '🌈',
+  '❄️',
+  '☂️',
+  '🍎',
+  '🍌',
+  '🍇',
+  '🍓',
+  '🍒',
+  '🥕',
+  '🌽',
+  '🍕',
+  '🎂',
+  '☕',
+  '⚽',
+  '🏀',
+  '🎲',
+  '🎸',
+  '🎺',
+  '🥁',
+  '🚗',
+  '🚲',
+  '✈️',
+  '🚀',
+  '⚓',
+  '🔑',
+  '🔔',
+  '🎁',
+  '📌',
+  '✂️',
 ];

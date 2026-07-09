@@ -246,6 +246,8 @@
       <section id="call" class="screen call is-hidden">
         <div class="stage" id="stage">
           <video id="remoteVideo" class="remote" autoplay playsinline></video>
+          <!-- The other Peer's Screen Share (fixed slot 2, ADR-0007); shown via .has-screen -->
+          <video id="remoteScreen" class="remote-screen" autoplay playsinline muted></video>
           <div class="remote-idle" id="remoteIdle"><div class="spinner"></div></div>
 
           <div class="self">
