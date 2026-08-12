@@ -89,3 +89,12 @@ One Dokploy app at `call.denniskasper.dev` (Cloudflare **DNS-only**) + a `coturn
 host-network stack at `turn.denniskasper.dev`. The `TURN_SECRET` is shared between
 the app and coturn via Dokploy env — never hardcoded. See
 [`docs/adr/0003`](./docs/adr/0003-deploy-on-dokploy-dns-only.md).
+
+## License
+
+[MIT](./LICENSE) © Dennis Kasper.
+
+The bundled MediaPipe Selfie Segmenter model
+([`src/client/assets/selfie_segmenter.tflite`](./src/client/assets/selfie_segmenter.tflite))
+is Google's, under Apache-2.0 — see
+[`src/client/assets/README.md`](./src/client/assets/README.md).

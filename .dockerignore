@@ -11,3 +11,9 @@ playwright-report
 docs
 .vite
 coverage
+# Prose never enters the build — nothing imports Markdown, and the runtime
+# stage copies only `dist/`. Keeping it out of the context means a docs-only
+# commit leaves the build context byte-identical, so Docker's layer cache
+# holds and a triggered redeploy rebuilds nothing. (LICENSE stays: it changes
+# essentially never, and a build context should carry its own license.)
+**/*.md

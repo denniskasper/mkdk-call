@@ -10,11 +10,13 @@ mints time-limited TURN credentials) and coturn. **Never commit the secret.**
 
 ## Prerequisites
 
-- A Dokploy box (here: `<dokploy-host>`, Hetzner, public IP `116.203.245.195`),
-  reachable over **Tailscale** (the Dokploy panel is Tailscale-only).
+- A Dokploy box (here: a Hetzner VPS, public IP `116.203.245.195`), reachable
+  over **Tailscale** — the Dokploy panel is bound to the tailnet only, so it is
+  the Tailscale hostname (`<dokploy-host>` below), not the public IP, that the
+  admin steps go through.
 - The domain's Cloudflare zone (here: **`denniskasper.dev`** — its *own* zone).
-- Dokploy's GitHub integration has access to the (private) repo `denniskasper/mkdk-call`.
-- SSH to the box: `ssh <user>@<dokploy-host>` (or `<user>@<dokploy-host>`).
+- Dokploy's GitHub integration has access to the repo `denniskasper/mkdk-call`.
+- SSH to the box: `ssh <user>@<dokploy-host>`.
 
 ---
 
@@ -110,6 +112,23 @@ New **Application** → **GitHub** → repo `denniskasper/mkdk-call`, branch `ma
 
 Deploy. WebSockets (`/ws`) pass through Traefik with no extra config. With
 **Trigger Type = On Push**, future pushes to `main` auto-redeploy.
+
+### Docs-only pushes should not redeploy
+
+Prose commits (README, `CHANGELOG.md`, `CONTEXT.md`, `docs/`) change nothing the
+app runs. Two layers keep them cheap, and it is worth understanding which does
+what:
+
+- **`.dockerignore` excludes `**/*.md`** — so a docs-only commit produces a
+  byte-identical build context. Even if a build *is* triggered, every layer
+  hits the cache and no `pnpm install` or `pnpm build` re-runs. This is the
+  safety net, and it works with no Dokploy configuration at all.
+- **Dokploy → app → *Watch Paths*** — set it to the paths that actually affect
+  the artifact (e.g. `src/**`, `public/**`, `index.html`, `package.json`,
+  `pnpm-lock.yaml`, `deploy/**`, `vite.config.ts`) so a docs push never even
+  starts a build. Optional; without it you get a fast no-op rebuild instead.
+
+Leaving both unset is harmless — you just pay a full rebuild for a typo fix.
 
 ---
 

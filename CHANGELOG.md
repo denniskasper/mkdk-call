@@ -5,6 +5,28 @@ Notable changes per version. Format follows
 [Semantic Versioning](https://semver.org/). `package.json` is the source of
 truth for the current version; releases are tagged `vX.Y.Z`.
 
+## [Unreleased]
+
+### Added
+
+- **MIT license** (`LICENSE`, `license` field in `package.json`) — the repo is
+  going public. The one third-party artifact, the bundled MediaPipe Selfie
+  Segmenter, stays under Google's Apache-2.0 (compatible; provenance and hash
+  recorded in `src/client/assets/README.md`).
+
+### Changed
+
+- **Docs-only commits no longer cause real rebuilds:** `.dockerignore` now
+  excludes `**/*.md`, so a prose commit leaves the build context
+  byte-identical and every Docker layer stays cached. The deploy runbook
+  documents this alongside Dokploy's _Watch Paths_, which can stop such a
+  push from triggering a build at all.
+- **Deploy runbook** no longer names the internal Dokploy host, its Tailscale
+  address, or the SSH user — placeholders instead. None of it was secret, but
+  it mapped a private host for no reader benefit. The public IP stays: it
+  already resolves from `call.denniskasper.dev`, which is Cloudflare DNS-only
+  by design (ADR-0003).
+
 ## [0.4.0] — 2026-07-09
 
 ### Changed
