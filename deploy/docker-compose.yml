@@ -18,7 +18,8 @@ services:
       STUN_URLS: ${STUN_URLS:-stun:turn.denniskasper.dev:3478}
       TURN_TTL_SECONDS: ${TURN_TTL_SECONDS:-3600}
     ports:
-      - '8080:8080'
+      # Only this machine: Docker's published ports bypass UFW.
+      - '127.0.0.1:8080:8080'
     restart: unless-stopped
 
   coturn:
