@@ -1,0 +1,20 @@
+version: 2
+updates:
+  # One PR a month per ecosystem, and security fixes bundled the same way
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      npm:
+        patterns: ['*']
+      npm-security:
+        applies-to: security-updates
+        patterns: ['*']
+    ignore:
+      # No CI runs here, so a new major version is a decision, not an update
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
